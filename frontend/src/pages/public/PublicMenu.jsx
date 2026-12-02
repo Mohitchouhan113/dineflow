@@ -32,12 +32,14 @@ import VendorPreviewBar from "../../components/layout/VendorPreviewBar";
 
 import {
   getPublicMenu,
+  getPublicOrder,
   placeOrder,
   createPayment,
   verifyPayment,
 } from "../../api/publicApi";
 
 import { getFoodImage } from "../../utils/getFoodImage";
+import { getCurrentCoordinates, getDeviceId } from "../../utils/device";
 
 export default function PublicMenu() {
   const { vendorId, tableId } = useParams();
@@ -88,6 +90,34 @@ export default function PublicMenu() {
 
   const [checkoutError, setCheckoutError] =
     useState("");
+
+  // Running table tab this menu is adding to (from the order-status page)
+  const tabOrderId =
+    location.state?.tabOrderId ||
+    new URLSearchParams(location.search).get("tab") ||
+    null;
+
+  const [runningTab, setRunningTab] = useState(null);
+
+  useEffect(() => {
+    if (!tabOrderId) return;
+
+    let cancelled = false;
+
+    const loadTab = async () => {
+      try {
+        const res = await getPublicOrder(tabOrderId);
+        if (!cancelled) setRunningTab(res.data?.order || null);
+      } catch (err) {
+        if (!cancelled) console.error("Running tab load failed:", err?.message);
+      }
+    };
+
+    loadTab();
+    return () => {
+      cancelled = true;
+    };
+  }, [tabOrderId]);
 
   const categoryRefs = useRef({});
 
@@ -369,6 +399,26 @@ export default function PublicMenu() {
         }
 
         // ========================
+        // GEOFENCE (Pay at Counter)
+        // Counter orders must be placed from inside the restaurant; online
+        // orders are already paid and skip this entirely.
+        // ========================
+        let locationPayload = {};
+
+        if (
+          paymentMethod === "counter" &&
+          restaurant?.geofencingEnabled
+        ) {
+          try {
+            locationPayload = await getCurrentCoordinates();
+          } catch (geoError) {
+            setCheckoutError(geoError.message);
+            setIsCheckingOut(false);
+            return;
+          }
+        }
+
+        // ========================
         // CREATE INTERNAL ORDER
         // ========================
         const orderRes =
@@ -382,11 +432,34 @@ export default function PublicMenu() {
                 : "online",
             customerNote:
               customerNote.trim(),
+            deviceId: getDeviceId(),
+            ...locationPayload,
           });
 
         const order =
           orderRes.data.order ||
           orderRes.data;
+
+        // ========================
+        // RUNNING TABLE TAB
+        // Items were appended to the table's open bill — no separate payment.
+        // ========================
+        if (orderRes.data.runningTab) {
+          setCart({});
+
+          navigate(`/order/${order._id}`, {
+            state: {
+              order,
+              table,
+              restaurant,
+              status: order.orderStatus || "pending",
+              method: "Running tab",
+              justAdded: true,
+            },
+          });
+
+          return;
+        }
 
         // ========================
         // CASH PAYMENT
@@ -398,7 +471,7 @@ export default function PublicMenu() {
           setCart({});
 
           navigate(
-            "/order-success",
+            `/order/${order._id}`,
             {
               state: {
                 order,
@@ -500,7 +573,7 @@ export default function PublicMenu() {
                 setCart({});
 
                 navigate(
-                  "/order-success",
+                  `/order/${order._id}`,
                   {
                     state: {
                       order: {
@@ -565,7 +638,7 @@ export default function PublicMenu() {
             err.message
         );
 
-        alert(
+        setCheckoutError(
           err.response?.data
             ?.message ||
             "Failed to place order. Please try again."
@@ -677,6 +750,22 @@ export default function PublicMenu() {
             <div className="mx-4 mb-4 p-4 rounded-xl bg-red-50 border border-red-200 text-center">
               <p className="text-danger font-semibold text-sm">🍽️ Restaurant is currently closed</p>
               <p className="text-danger text-xs mt-1">Ordering is temporarily unavailable. Please try again later.</p>
+            </div>
+          )}
+
+          {/* RUNNING TAB BANNER */}
+          {tabOrderId && (
+            <div className="mb-3 rounded-xl border border-primary/25 bg-primary-soft px-4 py-3">
+              <p className="text-[13px] font-bold text-primary">
+                Adding to Table {runningTab?.tableNumber || table?.tableNumber || "—"} Running Bill
+                {" "}(Current Total: ₹
+                {Number(
+                  runningTab?.totalAmount ?? runningTab?.amountDue ?? 0
+                ).toFixed(2)})
+              </p>
+              <p className="mt-0.5 text-[12px] font-medium text-primary/75">
+                One combined bill at the end · every new order is a new round
+              </p>
             </div>
           )}
 
@@ -1421,7 +1510,7 @@ export default function PublicMenu() {
                       </>
                     ) : (
                       <>
-                        Place Order
+                        {tabOrderId ? "Add to Running Bill" : "Place Order"}
 
                         <ChevronRight className="w-5 h-5" />
                       </>

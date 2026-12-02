@@ -130,6 +130,8 @@ export default function Tables() {
 
     const events = [
       "socket:new-order",
+      "socket:order-created",
+      "socket:order-updated",
       "socket:table-updated",
       "socket:payment-status-updated",
       "socket:order-status-updated",
@@ -137,8 +139,8 @@ export default function Tables() {
 
     events.forEach((event) => window.addEventListener(event, refresh));
 
-    // Safety net if the socket is disconnected
-    const interval = setInterval(refresh, 30000);
+    // 4s polling fallback so occupancy stays fresh if the socket drops
+    const interval = setInterval(refresh, 4000);
 
     return () => {
       events.forEach((event) => window.removeEventListener(event, refresh));
@@ -328,6 +330,32 @@ export default function Tables() {
       console.error("Settle table error:", err);
       showToast(
         err.response?.data?.message || "Failed to confirm payment",
+        "error"
+      );
+    } finally {
+      setIsSettling(false);
+    }
+  };
+
+  // Guest finished dining on a fully paid table (e.g. paid online): complete
+  // the orders and free the table.
+  const handleClearTable = async () => {
+    if (!activeTable) return;
+
+    try {
+      setIsSettling(true);
+
+      const res = await api.patch(`/api/vendor/tables/${activeTable._id}/clear`);
+
+      showToast(res.data?.message || "Table cleared — guest left", "success");
+
+      setActiveTable(null);
+      setActiveOrder(null);
+      await fetchTables(true);
+    } catch (err) {
+      console.error("Clear table error:", err);
+      showToast(
+        err.response?.data?.message || "Failed to clear the table",
         "error"
       );
     } finally {
@@ -581,7 +609,7 @@ export default function Tables() {
           </h1>
 
           <p className="text-text-secondary text-sm">
-            Tables turn green the moment a guest orders. Settle at the counter to free them.
+            Tables turn green the moment a guest orders and stay green while they dine — clear the table when the guest leaves.
           </p>
         </div>
 
@@ -646,6 +674,12 @@ export default function Tables() {
                         <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-white" />
                         Occupied
                       </span>
+
+                      {(table.activeOrder?.batchCount || 1) > 1 && (
+                        <span className="inline-flex items-center rounded-full bg-white/80 px-2 py-1 text-[10px] font-bold text-emerald-800 ring-1 ring-emerald-200">
+                          {table.activeOrder.batchCount} rounds
+                        </span>
+                      )}
                     </div>
 
                     {renderActions(table, true)}
@@ -936,18 +970,18 @@ export default function Tables() {
                 disabled={!drawerOrder || isSettling}
               >
                 <CheckCircle2 className="h-4 w-4" />
-                Confirm Payment &amp; Free Table
+                Settle Payment &amp; Free Table
               </Button>
             ) : (
               <Button
                 variant="primary"
                 className="gap-2 bg-emerald-600 hover:bg-emerald-700"
-                onClick={handleFreeTable}
+                onClick={handleClearTable}
                 isLoading={isSettling}
                 disabled={isSettling}
               >
                 <CheckCircle2 className="h-4 w-4" />
-                Free Table
+                Clear Table (Guest Left)
               </Button>
             )}
           </>
@@ -1008,7 +1042,11 @@ export default function Tables() {
                   <span className="font-mono">
                     #{String(drawerOrder._id || "").slice(-8).toUpperCase()}
                   </span>
-                  <span>{formatTime(drawerOrder.createdAt)}</span>
+                  <span>
+                    {formatTime(drawerOrder.createdAt)}
+                    {(drawerOrder.batchCount || 1) > 1 &&
+                      ` · ${drawerOrder.batchCount} rounds`}
+                  </span>
                 </div>
 
                 <ul className="divide-y divide-border/60">
@@ -1022,6 +1060,11 @@ export default function Tables() {
                           {item.quantity}×
                         </span>{" "}
                         <span className="text-text-body">{item.name}</span>
+                        {(drawerOrder.batchCount || 1) > 1 && (
+                          <span className="ml-2 rounded bg-surface-muted px-1.5 py-0.5 text-[10px] font-semibold text-text-muted">
+                            R{item.batchNumber || 1}
+                          </span>
+                        )}
                       </span>
                       <span className="shrink-0 font-semibold text-text-primary">
                         {formatCurrency(item.total)}
@@ -1043,6 +1086,17 @@ export default function Tables() {
                     <span>Total</span>
                     <span>{formatCurrency(drawerOrder.totalAmount)}</span>
                   </div>
+                  {(drawerOrder.amountPaid || 0) > 0 &&
+                    (drawerOrder.totalAmount || 0) - drawerOrder.amountPaid > 0 && (
+                      <div className="flex justify-between pt-1 text-[12.5px] font-bold text-warning">
+                        <span>Still due</span>
+                        <span>
+                          {formatCurrency(
+                            drawerOrder.totalAmount - drawerOrder.amountPaid
+                          )}
+                        </span>
+                      </div>
+                    )}
                 </div>
 
                 {drawerOrder.customerNote && (

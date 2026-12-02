@@ -3,6 +3,7 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import { Menu, Search, X, ChevronDown, User, LogOut, Settings, Mail, Briefcase, Building2, PanelLeft, Bell, ArrowLeft } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import NotificationBell from '../ui/NotificationBell';
+import SoundAlertsToggle from '../ui/SoundAlertsToggle';
 import { Modal } from '../ui/Modal';
 import socket from '../../socket/socket';
 import { cn } from '../../utils/cn';
@@ -188,6 +189,8 @@ export default function Topbar({ setIsSidebarOpen, onToggleCollapse, collapsed }
             <span className="text-border-strong">•</span>
             <span className="tabular-nums text-text-primary">{timeLabel}</span>
           </div>
+
+          <SoundAlertsToggle />
 
           <NotificationBell />
 

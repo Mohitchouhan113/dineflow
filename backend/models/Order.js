@@ -30,6 +30,13 @@ const orderItemSchema = new mongoose.Schema(
       required: true,
       min: 0,
     },
+
+    // Round of the running tab this item belongs to (1 = first order)
+    batchNumber: {
+      type: Number,
+      default: 1,
+      min: 1,
+    },
   },
   {
     _id: false,
@@ -73,6 +80,20 @@ const orderSchema = new mongoose.Schema(
       min: 0,
     },
 
+    // Amount already collected on this running tab (0 for a fresh bill)
+    amountPaid: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+
+    // How many add-on rounds have been appended to this bill
+    batchCount: {
+      type: Number,
+      default: 1,
+      min: 1,
+    },
+
     orderStatus: {
       type: String,
       enum: [
@@ -113,6 +134,24 @@ razorpayPaymentId: {
       type: String,
       default: "",
       trim: true,
+    },
+
+    // Anonymous per-browser id used for anti-spam rate-limiting
+    deviceId: {
+      type: String,
+      default: "",
+      index: true,
+    },
+
+    // Pay-at-counter orders auto-accept when this moment passes (anti-fake window)
+    autoAcceptAt: {
+      type: Date,
+      default: null,
+    },
+
+    autoAccepted: {
+      type: Boolean,
+      default: false,
     },
   },
   {

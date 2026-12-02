@@ -67,19 +67,31 @@ app.use((err, req, res, next) => {
 // =============================================
 const httpServer = http.createServer(app);
 
+// Accept the configured frontend(s), any Vercel preview, and local dev ports.
+const configuredOrigins = [
+  process.env.CLIENT_URL,
+  process.env.FRONTEND_URL,
+  process.env.CORS_ORIGIN,
+]
+  .flatMap((value) => (value ? String(value).split(",") : []))
+  .map((value) => value.trim())
+  .filter(Boolean);
+
+const isAllowedOrigin = (origin) => {
+  if (!origin) return true; // native apps / server-to-server
+  if (configuredOrigins.includes(origin)) return true;
+  if (/\.vercel\.app$/i.test(new URL(origin).hostname)) return true;
+  return /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin);
+};
+
 const io = new Server(httpServer, {
   cors: {
-    origin: [
-      process.env.CLIENT_URL,
-      process.env.FRONTEND_URL,
-      "http://localhost:5173",
-      "http://localhost:5174",
-      "http://localhost:4173",
-    ].filter(Boolean),
+    origin: (origin, callback) => callback(null, isAllowedOrigin(origin)),
     methods: ["GET", "POST"],
     credentials: true,
   },
   transports: ["websocket", "polling"],
+  allowEIO3: true,
 });
 
 // Expose io to controllers via req.app.get("io")
@@ -89,21 +101,18 @@ app.set("io", io);
 io.on("connection", (socket) => {
   console.log(`[Socket] Client connected: ${socket.id}`);
 
-  // Join vendor-specific room
-  socket.on("join-vendor-room", (vendorId) => {
-    if (!vendorId) return;
-    const roomId = `vendor:${String(vendorId)}`;
+  // Vendor dashboard / chef screen. Current clients join `store:`; the legacy
+  // `vendor:` room stays available for already-deployed bundles.
+  const joinRoom = (label, roomPrefix) => (storeId) => {
+    if (!storeId) return;
+    const roomId = `${roomPrefix}:${String(storeId)}`;
     socket.join(roomId);
-    console.log(`[Socket] ${socket.id} joined ${roomId}`);
-  });
+    console.log(`[Socket] ${label} ${socket.id} joined ${roomId}`);
+  };
 
-  // Join chef room (same vendor room)
-  socket.on("join-chef-room", (vendorId) => {
-    if (!vendorId) return;
-    const roomId = `vendor:${String(vendorId)}`;
-    socket.join(roomId);
-    console.log(`[Socket] Chef ${socket.id} joined ${roomId}`);
-  });
+  socket.on("join-store-room", joinRoom("Client", "store"));
+  socket.on("join-chef-room", joinRoom("Chef", "store"));
+  socket.on("join-vendor-room", joinRoom("Client", "vendor"));
 
   // Join order-specific room (for customer OrderSuccess page)
   socket.on("join-order-room", (orderId) => {

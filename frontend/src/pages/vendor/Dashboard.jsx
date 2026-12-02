@@ -19,6 +19,7 @@ import { RevenueChart } from "../../components/dashboard/RevenueChart";
 import { LiveOrders } from "../../components/dashboard/LiveOrders";
 import { PopularItems } from "../../components/dashboard/PopularItems";
 import { RestaurantStatus } from "../../components/dashboard/RestaurantStatus";
+import NewOrderAlert from "../../components/orders/NewOrderAlert";
 import api from "../../api/axios";
 
 function capitalize(str) {
@@ -170,18 +171,25 @@ export default function Dashboard() {
 
   useEffect(() => {
     fetchDashboard();
+    // 4s polling fallback keeps the overview live without a socket
+    const interval = setInterval(() => fetchDashboard(), 4000);
+    return () => clearInterval(interval);
   }, [fetchDashboard]);
 
   // Refresh on socket events
   useEffect(() => {
     const refresh = () => fetchDashboard();
     window.addEventListener('socket:new-order', refresh);
+    window.addEventListener('socket:order-updated', refresh);
     window.addEventListener('socket:order-status-updated', refresh);
     window.addEventListener('socket:payment-status-updated', refresh);
+    window.addEventListener('socket:table-updated', refresh);
     return () => {
       window.removeEventListener('socket:new-order', refresh);
+      window.removeEventListener('socket:order-updated', refresh);
       window.removeEventListener('socket:order-status-updated', refresh);
       window.removeEventListener('socket:payment-status-updated', refresh);
+      window.removeEventListener('socket:table-updated', refresh);
     };
   }, [fetchDashboard]);
 
@@ -213,6 +221,8 @@ export default function Dashboard() {
 
   return (
     <div className="space-y-5">
+      <NewOrderAlert mode="vendor" />
+
       {/* Page header */}
       <motion.div
         initial={{ opacity: 0, y: 8 }}

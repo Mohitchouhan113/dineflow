@@ -46,6 +46,13 @@ const tableSchema = new mongoose.Schema(
       ref: "Order",
       default: null,
     },
+
+    // Running table tab (the open consolidated bill for this seating)
+    activeSessionId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Order",
+      default: null,
+    },
   },
   {
     timestamps: true,

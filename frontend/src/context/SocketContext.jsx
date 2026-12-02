@@ -7,31 +7,6 @@ export function useSocket() {
   return useContext(SocketContext);
 }
 
-// Notification sound - only plays once per new order
-let lastSoundTime = 0;
-function playNotificationSound() {
-  const now = Date.now();
-  if (now - lastSoundTime < 2000) return; // debounce 2s
-  lastSoundTime = now;
-  try {
-    const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-    const oscillator = audioCtx.createOscillator();
-    const gainNode = audioCtx.createGain();
-    oscillator.connect(gainNode);
-    gainNode.connect(audioCtx.destination);
-    oscillator.type = "sine";
-    oscillator.frequency.setValueAtTime(880, audioCtx.currentTime);
-    oscillator.frequency.setValueAtTime(1100, audioCtx.currentTime + 0.1);
-    oscillator.frequency.setValueAtTime(880, audioCtx.currentTime + 0.2);
-    gainNode.gain.setValueAtTime(0.15, audioCtx.currentTime);
-    gainNode.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.4);
-    oscillator.start(audioCtx.currentTime);
-    oscillator.stop(audioCtx.currentTime + 0.4);
-  } catch {
-    // Browser blocked audio, silently continue
-  }
-}
-
 export function SocketProvider({ children }) {
   const [notifications, setNotifications] = useState([]);
   const [isConnected, setIsConnected] = useState(false);
@@ -68,7 +43,7 @@ export function SocketProvider({ children }) {
       // Re-join vendor room on reconnect
       const user = getUserInfo();
       if (user?.vendorId) {
-        socket.emit("join-vendor-room", user.vendorId);
+        socket.emit("join-store-room", user.vendorId);
         joinedVendorRef.current = user.vendorId;
       }
     };
@@ -95,16 +70,13 @@ export function SocketProvider({ children }) {
   useEffect(() => {
     const user = getUserInfo();
     if (user?.vendorId && socket.connected) {
-      socket.emit("join-vendor-room", user.vendorId);
+      socket.emit("join-store-room", user.vendorId);
       joinedVendorRef.current = user.vendorId;
     }
   }, [getUserInfo]);
 
   // Listen for socket events
   useEffect(() => {
-    const user = getUserInfo();
-    const isChef = user?.role === "chef";
-
     const addNotification = (notif) => {
       setNotifications((prev) => {
         // Deduplicate by orderId + type
@@ -121,32 +93,37 @@ export function SocketProvider({ children }) {
         id: `${data.orderId}-${Date.now()}`,
         type: "new-order",
         title: "New Order",
-        message: `Table ${data.table} placed order #${data.orderNumber}`,
-        orderId: data.orderId,
+        message: `Table ${
+          data.tableNumber || data.table || "—"
+        } placed order #${data.orderNumber || data.orderId}`,
+        orderId: data.orderId || data._id,
         createdAt: data.createdAt,
         read: false,
       };
       addNotification(notif);
-      // Play sound only for vendor
-      if (!isChef) {
-        playNotificationSound();
-      }
-      // Dispatch custom event for pages to refetch
+      // Pages show the pop-up, play the chime and speak the announcement.
       window.dispatchEvent(new CustomEvent("socket:new-order", { detail: data }));
     };
 
     const handleOrderStatusUpdated = (data) => {
+      if (!data) return;
+      const orderId = data.orderId || data._id;
+      if (!orderId) return;
+
       const notif = {
-        id: `${data.orderId}-status-${Date.now()}`,
+        id: `${orderId}-status-${Date.now()}`,
         type: "order-status-updated",
         title: "Order Updated",
-        message: `Order #${data.orderNumber} is now ${data.status}`,
-        orderId: data.orderId,
+        message: `Order #${data.orderNumber || orderId} is now ${
+          data.orderStatus || data.status
+        }`,
+        orderId,
         createdAt: data.updatedAt,
         read: false,
       };
       addNotification(notif);
-      // Dispatch custom event for pages to refetch
+      // Dispatch custom events for pages to refetch
+      window.dispatchEvent(new CustomEvent("socket:order-updated", { detail: data }));
       window.dispatchEvent(new CustomEvent("socket:order-status-updated", { detail: data }));
     };
 
@@ -165,6 +142,25 @@ export function SocketProvider({ children }) {
       window.dispatchEvent(new CustomEvent("socket:payment-status-updated", { detail: data }));
     };
 
+    const handleOrderAddon = (data) => {
+      if (!data) return;
+
+      addNotification({
+        id: `${data.orderId}-addon-${data.batchNumber || Date.now()}`,
+        type: "order-addon",
+        title: "Additional items",
+        message: `Table ${data.tableNumber || "—"} added items (round ${
+          data.batchNumber || 2
+        })`,
+        orderId: data.orderId,
+        createdAt: data.updatedAt,
+        read: false,
+      });
+
+      window.dispatchEvent(new CustomEvent("socket:order-addon", { detail: data }));
+      window.dispatchEvent(new CustomEvent("socket:order-updated", { detail: data }));
+    };
+
     const handleTableUpdated = (data) => {
       // Occupancy / payment badge changes land on the Tables dashboard live
       window.dispatchEvent(new CustomEvent("socket:table-updated", { detail: data }));
@@ -174,17 +170,21 @@ export function SocketProvider({ children }) {
       window.dispatchEvent(new CustomEvent("socket:subscription-payment-updated", { detail: data }));
     };
 
-    socket.on("new-order", handleNewOrder);
-    socket.on("order-status-updated", handleOrderStatusUpdated);
+    // Canonical store/order events (server also emits legacy aliases for
+    // older pages, but we listen to one name each to avoid double refreshes).
+    socket.on("order:created", handleNewOrder);
+    socket.on("order:addon", handleOrderAddon);
+    socket.on("order:updated", handleOrderStatusUpdated);
+    socket.on("table:updated", handleTableUpdated);
     socket.on("payment-status-updated", handlePaymentStatusUpdated);
-    socket.on("table-updated", handleTableUpdated);
     socket.on("subscription-payment-updated", handleSubscriptionPaymentUpdated);
 
     return () => {
-      socket.off("new-order", handleNewOrder);
-      socket.off("order-status-updated", handleOrderStatusUpdated);
+      socket.off("order:created", handleNewOrder);
+      socket.off("order:addon", handleOrderAddon);
+      socket.off("order:updated", handleOrderStatusUpdated);
+      socket.off("table:updated", handleTableUpdated);
       socket.off("payment-status-updated", handlePaymentStatusUpdated);
-      socket.off("table-updated", handleTableUpdated);
       socket.off("subscription-payment-updated", handleSubscriptionPaymentUpdated);
     };
   }, [getUserInfo]);

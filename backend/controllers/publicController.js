@@ -4,6 +4,7 @@ import Vendor from "../models/Vendor.js";
 import Table from "../models/Table.js";
 import Category from "../models/Category.js";
 import MenuItem from "../models/MenuItem.js";
+import Order from "../models/Order.js";
 
 // ==============================
 // GET PUBLIC MENU
@@ -32,7 +33,7 @@ export const getPublicMenu = async (req, res) => {
       _id: vendorId,
       isActive: true,
     }    ).select(
-      "restaurantName phone address logo subscriptionPlan isActive subscriptionStatus isOpen openingTime closingTime"
+      "restaurantName phone address logo subscriptionPlan isActive subscriptionStatus isOpen openingTime closingTime enableGeofencing latitude longitude geofenceRadiusMeters"
     );
 
     if (!vendor) {
@@ -88,6 +89,12 @@ export const getPublicMenu = async (req, res) => {
         isOpen: vendor.isOpen !== false,
         openingTime: vendor.openingTime || "09:00",
         closingTime: vendor.closingTime || "23:00",
+        // Lets the QR menu request GPS only when the restaurant enabled it
+        geofencingEnabled:
+          !!vendor.enableGeofencing &&
+          Number.isFinite(vendor.latitude) &&
+          Number.isFinite(vendor.longitude),
+        geofenceRadiusMeters: vendor.geofenceRadiusMeters || 150,
       },
 
       table: {
@@ -106,5 +113,68 @@ export const getPublicMenu = async (req, res) => {
       success: false,
       message: "Server error",
     });
+  }
+};
+
+// ==============================
+// GET PUBLIC ORDER (customer status / receipt page)
+// ==============================
+export const getPublicOrder = async (req, res) => {
+  try {
+    const { orderId } = req.params;
+
+    if (!mongoose.Types.ObjectId.isValid(orderId)) {
+      return res.status(400).json({ success: false, message: "Invalid order ID" });
+    }
+
+    const order = await Order.findById(orderId).populate("tableId", "tableNumber");
+
+    if (!order) {
+      return res.status(404).json({ success: false, message: "Order not found" });
+    }
+
+    const vendor = await Vendor.findById(order.vendorId).select(
+      "restaurantName logo"
+    );
+
+    res.status(200).json({
+      success: true,
+      order: {
+        _id: order._id,
+        orderNumber: `ORD-${String(order._id).slice(-4).toUpperCase()}`,
+        vendorId: order.vendorId,
+        tableId: order.tableId?._id || order.tableId,
+        tableNumber: order.tableId?.tableNumber || null,
+        items: (order.items || []).map((item) => ({
+          menuItemId: item.menuItemId,
+          name: item.name,
+          quantity: item.quantity,
+          price: item.price,
+          total: item.total,
+          batchNumber: item.batchNumber || 1,
+        })),
+        subtotal: order.subtotal,
+        tax: order.tax,
+        totalAmount: order.totalAmount,
+        amountPaid: order.amountPaid || 0,
+        amountDue:
+          Math.round((order.totalAmount - (order.amountPaid || 0)) * 100) / 100,
+        batchCount: order.batchCount || 1,
+        paymentMethod: order.paymentMethod,
+        paymentStatus: order.paymentStatus,
+        orderStatus: order.orderStatus,
+        customerNote: order.customerNote,
+        autoAcceptAt: order.autoAcceptAt || null,
+        autoAccepted: !!order.autoAccepted,
+        createdAt: order.createdAt,
+        updatedAt: order.updatedAt,
+      },
+      restaurant: vendor
+        ? { _id: vendor._id, name: vendor.restaurantName, logo: vendor.logo }
+        : null,
+    });
+  } catch (error) {
+    console.error("Public Order Error:", error);
+    res.status(500).json({ success: false, message: "Server error" });
   }
 };

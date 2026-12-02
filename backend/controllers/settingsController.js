@@ -34,6 +34,10 @@ export const getVendorSettings = async (req, res) => {
         acceptCash: vendor.acceptCash,
         acceptOnline: vendor.acceptOnline,
         autoFreeTableOnOnlinePayment: vendor.autoFreeTableOnOnlinePayment || false,
+        latitude: vendor.latitude ?? null,
+        longitude: vendor.longitude ?? null,
+        geofenceRadiusMeters: vendor.geofenceRadiusMeters ?? 150,
+        enableGeofencing: !!vendor.enableGeofencing,
         subscriptionPlan: vendor.subscriptionPlan,
       },
     });
@@ -53,6 +57,7 @@ export const updateVendorSettings = async (req, res) => {
       isOpen, openingTime, closingTime,
       gstPercentage, serviceChargePercentage, minimumOrderAmount,
       acceptCash, acceptOnline, autoFreeTableOnOnlinePayment,
+      latitude, longitude, geofenceRadiusMeters, enableGeofencing,
     } = req.body;
 
     const vendor = await Vendor.findOne({ ownerId: req.user._id });
@@ -75,6 +80,45 @@ export const updateVendorSettings = async (req, res) => {
     if (acceptOnline !== undefined) vendor.acceptOnline = acceptOnline;
     if (autoFreeTableOnOnlinePayment !== undefined) {
       vendor.autoFreeTableOnOnlinePayment = !!autoFreeTableOnOnlinePayment;
+    }
+
+    // Anti-fake-order geofence
+    if (latitude !== undefined && longitude !== undefined) {
+      const lat = Number(latitude);
+      const lng = Number(longitude);
+      if (
+        !Number.isFinite(lat) ||
+        !Number.isFinite(lng) ||
+        lat < -90 ||
+        lat > 90 ||
+        lng < -180 ||
+        lng > 180
+      ) {
+        return res.status(400).json({
+          success: false,
+          message: "Invalid restaurant coordinates",
+        });
+      }
+      vendor.latitude = lat;
+      vendor.longitude = lng;
+
+      // Capturing the location switches protection on automatically.
+      if (enableGeofencing === undefined) vendor.enableGeofencing = true;
+    }
+
+    if (geofenceRadiusMeters !== undefined) {
+      const radius = Number(geofenceRadiusMeters);
+      if (!Number.isFinite(radius) || radius < 10 || radius > 5000) {
+        return res.status(400).json({
+          success: false,
+          message: "Geofence radius must be between 10 and 5000 meters",
+        });
+      }
+      vendor.geofenceRadiusMeters = radius;
+    }
+
+    if (enableGeofencing !== undefined) {
+      vendor.enableGeofencing = !!enableGeofencing;
     }
 
     await vendor.save();
@@ -108,6 +152,10 @@ export const updateVendorSettings = async (req, res) => {
         acceptCash: vendor.acceptCash,
         acceptOnline: vendor.acceptOnline,
         autoFreeTableOnOnlinePayment: vendor.autoFreeTableOnOnlinePayment || false,
+        latitude: vendor.latitude ?? null,
+        longitude: vendor.longitude ?? null,
+        geofenceRadiusMeters: vendor.geofenceRadiusMeters ?? 150,
+        enableGeofencing: !!vendor.enableGeofencing,
       },
     });
   } catch (error) {

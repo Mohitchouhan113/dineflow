@@ -3,7 +3,7 @@ import { motion } from 'framer-motion';
 import {
   Store, Clock, CreditCard, Shield, Save, Loader2, CheckCircle2, XCircle,
   User, Mail, Phone, MapPin, ToggleLeft, ToggleRight, Lock, AlertTriangle,
-  Key, Smartphone, Globe,
+  Key, Smartphone, Globe, Crosshair, ShieldCheck,
 } from 'lucide-react';
 import { Card, CardHeader, CardTitle, CardContent } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
@@ -77,6 +77,9 @@ export default function Settings() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [toast, setToast] = useState(null);
+
+  // Password state
+  const [capturingLocation, setCapturingLocation] = useState(false);
 
   // Password state
   const [passwords, setPasswords] = useState({ current: '', newPass: '', confirm: '' });
@@ -178,6 +181,49 @@ export default function Settings() {
     } finally {
       setSaving(false);
     }
+  };
+
+  const handleCaptureLocation = () => {
+    if (!navigator.geolocation) {
+      setToast({ type: 'error', message: 'Location is not supported on this device' });
+      return;
+    }
+
+    setCapturingLocation(true);
+
+    navigator.geolocation.getCurrentPosition(
+      async (position) => {
+        const latitude = position.coords.latitude;
+        const longitude = position.coords.longitude;
+        const next = { ...settings, latitude, longitude, enableGeofencing: true };
+
+        setSettings(next);
+
+        try {
+          const res = await api.put('/api/vendor/settings', next);
+          setSettings(prev => ({ ...prev, ...res.data.vendor }));
+          setToast({ type: 'success', message: 'Restaurant location saved — geofencing is on' });
+        } catch (err) {
+          setToast({
+            type: 'error',
+            message: err.response?.data?.message || 'Could not save the restaurant location',
+          });
+        } finally {
+          setCapturingLocation(false);
+        }
+      },
+      (error) => {
+        setCapturingLocation(false);
+        setToast({
+          type: 'error',
+          message:
+            error.code === 1
+              ? 'Location permission denied. Allow access to capture the restaurant location.'
+              : 'Could not read your location. Please try again.',
+        });
+      },
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
+    );
   };
 
   const handleChangePassword = async () => {
@@ -357,6 +403,72 @@ export default function Settings() {
 
         {/* RIGHT COLUMN */}
         <div className="space-y-6">
+          {/* Anti-Fake Order Protection */}
+          <Section icon={ShieldCheck} title="Anti-Fake Order Protection">
+            <div className="space-y-4">
+              <div className="rounded-xl border border-border/40 bg-surface-muted p-3">
+                <div className="flex items-center justify-between gap-3">
+                  <div>
+                    <p className="text-sm font-medium text-text-primary">GPS Geofencing</p>
+                    <p className="text-xs text-text-muted mt-0.5">
+                      Pay-at-counter orders are only accepted from inside the restaurant.
+                    </p>
+                  </div>
+                  <span
+                    className={`px-2.5 py-1 rounded-full text-[10px] font-bold border ${
+                      settings.enableGeofencing && settings.latitude != null
+                        ? 'bg-success/10 text-success border-success/20'
+                        : 'bg-surface text-text-muted border-border'
+                    }`}
+                  >
+                    {settings.enableGeofencing && settings.latitude != null ? 'Active' : 'Off'}
+                  </span>
+                </div>
+
+                <Button
+                  onClick={handleCaptureLocation}
+                  disabled={capturingLocation}
+                  variant="primary"
+                  className="w-full mt-3 gap-2"
+                >
+                  {capturingLocation ? <Loader2 className="w-4 h-4 animate-spin" /> : <Crosshair className="w-4 h-4" />}
+                  {capturingLocation ? 'Capturing…' : '📍 Capture Restaurant Location'}
+                </Button>
+
+                {settings.latitude != null && settings.longitude != null ? (
+                  <p className="mt-2 text-[11px] text-text-muted">
+                    Saved: {Number(settings.latitude).toFixed(5)}, {Number(settings.longitude).toFixed(5)}
+                  </p>
+                ) : (
+                  <p className="mt-2 text-[11px] text-text-muted">
+                    Stand at the counter and tap capture once — no map or manual entry needed.
+                  </p>
+                )}
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="text-sm font-medium text-text-primary">Geofence Radius (meters)</label>
+                <Input
+                  type="number"
+                  min="10"
+                  max="5000"
+                  step="10"
+                  value={settings.geofenceRadiusMeters ?? 150}
+                  onChange={e => updateField('geofenceRadiusMeters', parseFloat(e.target.value) || 150)}
+                />
+              </div>
+
+              <div className="border-t border-border/30 pt-1">
+                <Toggle
+                  enabled={!!settings.enableGeofencing}
+                  onChange={v => updateField('enableGeofencing', v)}
+                  label="Enable GPS geofencing for counter orders"
+                  description="Online orders are never blocked — they are paid upfront"
+                />
+              </div>
+            </div>
+          </Section>
+
           {/* Order & Payment Settings */}
           <Section icon={CreditCard} title="Order & Payment Settings">
             <div className="space-y-4">

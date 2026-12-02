@@ -10,6 +10,7 @@ import {
   freeTable,
   syncTableStatus,
 } from "../utils/tableOccupancy.js";
+import { emitOrderUpdated, serializeOrder } from "../utils/orderEvents.js";
 
 // ==============================
 // HELPER: Get Razorpay instance
@@ -75,27 +76,26 @@ export const createRazorpayOrder = async (req, res) => {
       });
     }
 
-    if (order.paymentMethod !== "online") {
-      return res.status(400).json({
-        success: false,
-        message: "This order is not an online payment order",
-      });
-    }
+    // Any open tab can be settled online at the end of the meal — the amount
+    // charged is whatever is still outstanding on the consolidated bill.
+    const amountDue = Math.round(
+      (order.totalAmount - (order.amountPaid || 0)) * 100
+    ) / 100;
 
-    if (order.paymentStatus === "paid") {
+    if (amountDue <= 0) {
       return res.status(400).json({
         success: false,
         message: "Order is already paid",
       });
     }
 
+    order.paymentMethod = "online";
+
     // Get vendor-specific or global Razorpay instance
     const { instance: rpInstance, keyId } = await getRazorpayForVendor(order.vendorId);
 
     // Razorpay expects amount in paise
-    const amountInPaise = Math.round(
-      order.totalAmount * 100
-    );
+    const amountInPaise = Math.round(amountDue * 100);
 
     const options = {
       amount: amountInPaise,
@@ -227,8 +227,8 @@ export const verifyRazorpayPayment = async (
     }
 
     order.paymentStatus = "paid";
-    order.razorpayPaymentId =
-      razorpay_payment_id;
+    order.razorpayPaymentId = razorpay_payment_id;
+    order.amountPaid = order.totalAmount;
 
     await order.save();
 
@@ -257,21 +257,25 @@ export const verifyRazorpayPayment = async (
       table,
     });
 
-    // Emit payment-status-updated event via Socket.IO
+    // Notify the vendor dashboard, chef screen and the customer's phone
     try {
       const io = req.app.get("io");
       if (io) {
-        io.to(`vendor:${order.vendorId}`).emit("payment-status-updated", {
+        const payload = {
+          ...serializeOrder(order, table),
           type: "payment-status-updated",
-          orderId: order._id,
-          orderNumber: `ORD-${order._id.toString().slice(-4).toUpperCase()}`,
-          vendorId: order.vendorId,
-          paymentStatus: order.paymentStatus,
-          tableId: String(order.tableId),
           tableStatus: table?.status,
-          updatedAt: order.updatedAt,
-        });
-        emitTableUpdate(io, order.vendorId, table);
+        };
+
+        for (const room of [
+          `store:${String(order.vendorId)}`,
+          `vendor:${String(order.vendorId)}`,
+          `order:${String(order._id)}`,
+        ]) {
+          io.to(room).emit("payment-status-updated", payload);
+        }
+
+        emitOrderUpdated(io, { order, table });
       }
     } catch (e) {
       console.error("Socket emit payment-status-updated error:", e);

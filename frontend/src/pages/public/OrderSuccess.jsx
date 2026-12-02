@@ -1,8 +1,10 @@
 import React, { useState, useEffect } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { CheckCircle2, Receipt, ArrowLeft, Clock } from 'lucide-react';
+import { CheckCircle2, Receipt, ArrowLeft, Clock, Plus, CreditCard } from 'lucide-react';
 import socket from '../../socket/socket';
+import api from '../../api/axios';
+import { createPayment, verifyPayment } from '../../api/publicApi';
 import VendorPreviewBar from '../../components/layout/VendorPreviewBar';
 
 const STATUS_CONFIG = {
@@ -17,15 +19,27 @@ const STATUS_CONFIG = {
 export default function OrderSuccess() {
   const location = useLocation();
   const navigate = useNavigate();
+  const { orderId: routeOrderId } = useParams();
 
-  const { order, table, restaurant, status: initialStatus, method } = location.state || {};
+  const stateData = location.state || {};
+
+  const [order, setOrder] = useState(stateData.order || null);
+  const [table, setTable] = useState(stateData.table || null);
+  const [restaurant, setRestaurant] = useState(stateData.restaurant || null);
+  const [method, setMethod] = useState(stateData.method || null);
+  const [isLoadingOrder, setIsLoadingOrder] = useState(!stateData.order && !!routeOrderId);
 
   // Real-time status state — initialized from actual order data
-  const [status, setStatus] = useState(initialStatus || order?.orderStatus || 'pending');
+  const [status, setStatus] = useState(
+    stateData.status || stateData.order?.orderStatus || 'pending'
+  );
+  const [paymentStatus, setPaymentStatus] = useState(
+    stateData.order?.paymentStatus || 'pending'
+  );
   const [lastUpdate, setLastUpdate] = useState(null);
 
-  // Extract order ID safely
-  const currentOrderId = order?._id || order?.id || null;
+  // Extract order ID safely (route param keeps refresh / deep links working)
+  const currentOrderId = order?._id || order?.id || routeOrderId || null;
 
   // Back-to-menu target built from real ids (deep links still work)
   const vendorId = order?.vendorId || order?.vendor?._id || null;
@@ -35,6 +49,75 @@ export default function OrderSuccess() {
     (typeof order?.tableId === 'string' ? order.tableId : null);
   const menuPath = vendorId && tableId ? `/menu/${vendorId}/${tableId}` : null;
   const goToMenu = () => navigate(menuPath || '/');
+  const goToOrderMore = () => {
+    if (menuPath)
+      navigate(`${menuPath}?tab=${currentOrderId}`, {
+        state: { tabOrderId: currentOrderId },
+      });
+    else navigate('/');
+  };
+
+  const [paying, setPaying] = useState(false);
+
+  const loadRazorpayScript = () =>
+    new Promise((resolve) => {
+      if (window.Razorpay) return resolve(true);
+      const script = document.createElement('script');
+      script.src = 'https://checkout.razorpay.com/v1/checkout.js';
+      script.onload = () => resolve(true);
+      script.onerror = () => resolve(false);
+      document.body.appendChild(script);
+    });
+
+  const handleSettleOnline = async () => {
+    if (!order?._id || paying) return;
+
+    try {
+      setPaying(true);
+
+      const loaded = await loadRazorpayScript();
+      if (!loaded) {
+        alert('Unable to load Razorpay. Please check your connection.');
+        return;
+      }
+
+      const paymentRes = await createPayment({ orderId: order._id });
+      const { key, razorpayOrderId, amount, currency } = paymentRes.data.payment;
+
+      const razorpay = new window.Razorpay({
+        key,
+        amount,
+        currency,
+        name: restaurant?.name || 'DineFlow',
+        description: `Final bill · Table ${tableDisplay}`,
+        order_id: razorpayOrderId,
+        theme: { color: '#5B4CE6' },
+        handler: async (response) => {
+          try {
+            await verifyPayment({
+              orderId: order._id,
+              razorpay_order_id: response.razorpay_order_id,
+              razorpay_payment_id: response.razorpay_payment_id,
+              razorpay_signature: response.razorpay_signature,
+            });
+            setPaymentStatus('paid');
+            setMethod('Online');
+          } catch (err) {
+            alert(err.response?.data?.message || 'Payment verification failed.');
+          } finally {
+            setPaying(false);
+          }
+        },
+        modal: { ondismiss: () => setPaying(false) },
+      });
+
+      razorpay.open();
+    } catch (err) {
+      console.error('Settle bill error:', err);
+      alert(err.response?.data?.message || 'Could not start the payment.');
+      setPaying(false);
+    }
+  };
 
   // Determine table display
   const tableDisplay =
@@ -44,6 +127,44 @@ export default function OrderSuccess() {
     order?.tableNumber ||
     table?.tableNumber ||
     'Takeaway';
+
+  // Poll the public order endpoint every 4s so the customer's phone always
+  // shows the live status even when the socket is blocked or disconnected.
+  useEffect(() => {
+    if (!currentOrderId) return;
+
+    let cancelled = false;
+
+    const fetchOrder = async () => {
+      try {
+        const res = await api.get(`/api/public/orders/${currentOrderId}`);
+        if (cancelled) return;
+
+        const fresh = res.data?.order;
+        if (fresh) {
+          setOrder(fresh);
+          setStatus(fresh.orderStatus);
+          setPaymentStatus(fresh.paymentStatus);
+          if (res.data.restaurant) setRestaurant(res.data.restaurant);
+          if (fresh.tableNumber) {
+            setTable((prev) => ({ ...(prev || {}), tableNumber: fresh.tableNumber }));
+          }
+        }
+      } catch (err) {
+        if (!cancelled) console.error('Order refresh failed:', err?.message);
+      } finally {
+        if (!cancelled) setIsLoadingOrder(false);
+      }
+    };
+
+    fetchOrder();
+    const interval = setInterval(fetchOrder, 4000);
+
+    return () => {
+      cancelled = true;
+      clearInterval(interval);
+    };
+  }, [currentOrderId]);
 
 
 
@@ -76,11 +197,37 @@ export default function OrderSuccess() {
 
     socket.on('order-status-updated', handleStatusUpdate);
 
+    const handleOrderUpdated = (payload) => {
+      const id = payload?.orderId || payload?._id;
+      if (String(id) === String(currentOrderId)) {
+        if (payload.orderStatus || payload.status) {
+          setStatus(payload.orderStatus || payload.status);
+        }
+        if (payload.paymentStatus) setPaymentStatus(payload.paymentStatus);
+        setLastUpdate(payload.updatedAt || new Date().toISOString());
+      }
+    };
+
+    socket.on('order:updated', handleOrderUpdated);
+
     return () => {
       socket.off('connect', () => {});
       socket.off('order-status-updated', handleStatusUpdate);
+      socket.off('order:updated', handleOrderUpdated);
     };
   }, [currentOrderId]);
+
+  if (!order && isLoadingOrder) {
+    return (
+      <>
+        <VendorPreviewBar />
+        <div className="min-h-screen bg-[#FFFFFF] flex flex-col items-center justify-center gap-4 p-6">
+          <div className="h-10 w-10 animate-spin rounded-full border-4 border-primary/20 border-t-primary" />
+          <p className="text-sm font-medium text-[#6B7280]">Loading your order…</p>
+        </div>
+      </>
+    );
+  }
 
   if (!order) {
     return (
@@ -97,6 +244,11 @@ export default function OrderSuccess() {
   }
 
   const statusConfig = STATUS_CONFIG[status] || STATUS_CONFIG.pending;
+
+  const amountDue = Math.max(
+    0,
+    Math.round(((order.totalAmount || 0) - (order.amountPaid || 0)) * 100) / 100
+  );
 
   return (
     <>
@@ -145,6 +297,32 @@ export default function OrderSuccess() {
           </div>
         </div>
 
+        {order.items?.length > 0 && (
+          <div className="space-y-2 mb-5 pb-5 border-b border-dashed border-[#E8ECF4]">
+            {(order.batchCount || 1) > 1 && (
+              <p className="text-[11px] font-bold uppercase tracking-wider text-primary">
+                Running bill · {order.batchCount} rounds
+              </p>
+            )}
+            {order.items.map((item, index) => (
+              <div key={index} className="flex items-center justify-between gap-3 text-sm">
+                <span className="min-w-0 truncate text-[#374151]">
+                  <span className="font-bold text-[#111827]">{item.quantity}×</span>{" "}
+                  {item.name}
+                  {(order.batchCount || 1) > 1 && (
+                    <span className="ml-2 rounded bg-[#F7F8FA] px-1.5 py-0.5 text-[10px] font-semibold text-[#6B7280]">
+                      R{item.batchNumber || 1}
+                    </span>
+                  )}
+                </span>
+                <span className="shrink-0 font-semibold text-[#111827]">
+                  ₹{Number(item.total || 0).toFixed(2)}
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
+
         <div className="space-y-4 mb-6">
           <div className="flex justify-between items-center">
             <span className="text-[#6B7280] font-medium">Table</span>
@@ -155,8 +333,27 @@ export default function OrderSuccess() {
             <span className="font-bold text-primary text-lg">₹{(order.totalAmount || 0).toFixed(2)}</span>
           </div>
           <div className="flex justify-between items-center">
+            <span className="text-[#6B7280] font-medium">Payment</span>
+            <span
+              className={`font-bold px-3 py-1 rounded-lg ${
+                paymentStatus === 'paid'
+                  ? 'text-success bg-green-50'
+                  : 'text-[#111827] bg-[#F7F8FA]'
+              }`}
+            >
+              {paymentStatus === 'paid'
+                ? 'Paid Online'
+                : order.paymentMethod === 'online'
+                ? 'Online • processing'
+                : 'Pay at Counter'}
+            </span>
+          </div>
+
+          <div className="flex justify-between items-center">
             <span className="text-[#6B7280] font-medium">Payment Method</span>
-            <span className="font-bold text-[#111827] bg-[#F7F8FA] px-3 py-1 rounded-lg">{method || 'Cash'}</span>
+            <span className="font-bold text-[#111827] bg-[#F7F8FA] px-3 py-1 rounded-lg">
+              {method || (order.paymentMethod === 'online' ? 'Online' : 'Counter')}
+            </span>
           </div>
         </div>
 
@@ -176,6 +373,40 @@ export default function OrderSuccess() {
             )}
           </div>
         </div>
+      </motion.div>
+
+      <motion.div
+        initial={{ opacity: 0, y: 10 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ delay: 0.45 }}
+        className="w-full max-w-md space-y-2.5 mb-6"
+      >
+        <button
+          type="button"
+          onClick={goToOrderMore}
+          className="flex w-full items-center justify-center gap-2 rounded-xl border border-primary/25 bg-primary-soft px-4 py-3 text-sm font-bold text-primary transition-colors hover:bg-[#E7E3FF]"
+        >
+          <Plus className="w-4 h-4" /> Order More Items
+        </button>
+
+        {amountDue > 0 && (
+          <>
+            <button
+              type="button"
+              onClick={handleSettleOnline}
+              disabled={paying}
+              className="flex w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 py-3 text-sm font-bold text-white transition-colors hover:bg-primary-hover disabled:opacity-60"
+            >
+              <CreditCard className="w-4 h-4" />
+              {paying
+                ? "Opening payment…"
+                : `Settle & Pay Final Bill · ₹${amountDue.toFixed(2)}`}
+            </button>
+            <p className="text-center text-[11.5px] text-[#6B7280]">
+              Prefer the counter? You can also pay ₹{amountDue.toFixed(2)} at the desk.
+            </p>
+          </>
+        )}
       </motion.div>
 
       <motion.div

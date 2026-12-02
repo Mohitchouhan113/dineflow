@@ -2,6 +2,8 @@ import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Clock, ChefHat, Check, ArrowRight, User } from 'lucide-react';
 import { getChefOrders, updateOrderStatus } from '../../api/chefApi';
+import NewOrderAlert from '../../components/orders/NewOrderAlert';
+import SoundAlertsToggle from '../../components/ui/SoundAlertsToggle';
 
 export default function ChefDashboard() {
   const [orders, setOrders] = useState([]);
@@ -44,8 +46,8 @@ export default function ChefDashboard() {
 
   useEffect(() => {
     fetchOrders();
-    // Poll every 30 seconds as fallback
-    const interval = setInterval(() => fetchOrders(false), 30000);
+    // 4s polling fallback keeps the kitchen board live
+    const interval = setInterval(() => fetchOrders(false), 4000);
     return () => clearInterval(interval);
   }, [fetchOrders]);
 
@@ -63,10 +65,14 @@ export default function ChefDashboard() {
     const handleStatusUpdate = () => fetchOrders();
 
     window.addEventListener("socket:new-order", handleNewOrder);
+    window.addEventListener("socket:order-created", handleNewOrder);
+    window.addEventListener("socket:order-updated", handleStatusUpdate);
     window.addEventListener("socket:order-status-updated", handleStatusUpdate);
 
     return () => {
       window.removeEventListener("socket:new-order", handleNewOrder);
+      window.removeEventListener("socket:order-created", handleNewOrder);
+      window.removeEventListener("socket:order-updated", handleStatusUpdate);
       window.removeEventListener("socket:order-status-updated", handleStatusUpdate);
     };
   }, [fetchOrders]);
@@ -117,6 +123,8 @@ export default function ChefDashboard() {
 
   return (
     <div className="min-h-screen bg-background flex flex-col overflow-hidden">
+      <NewOrderAlert mode="chef" />
+
       {/* Toast Notification */}
       <AnimatePresence>
         {toast && (
@@ -147,6 +155,8 @@ export default function ChefDashboard() {
         </div>
         
         <div className="flex items-center gap-6">
+          <SoundAlertsToggle />
+
           <div className="text-right hidden sm:block">
             <div className="text-sm font-semibold text-text-primary">{new Date().toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}</div>
             <div className="text-xs text-text-secondary">{new Date().toLocaleDateString()}</div>

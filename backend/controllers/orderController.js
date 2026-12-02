@@ -9,6 +9,21 @@ import {
   syncTableStatus,
   emitTableUpdate,
 } from "../utils/tableOccupancy.js";
+import {
+  emitOrderAddon,
+  emitOrderCreated,
+  emitOrderUpdated,
+  legacyStoreRoom,
+  serializeOrder,
+} from "../utils/orderEvents.js";
+import { haversineDistanceMeters, isValidCoordinate } from "../utils/geo.js";
+import {
+  AUTO_ACCEPT_MS,
+  scheduleAutoAccept,
+  sweepAutoAcceptOrders,
+} from "../utils/autoAccept.js";
+
+const round2 = (value) => Math.round(value * 100) / 100;
 
 // ==============================
 // VENDOR DASHBOARD SUMMARY
@@ -209,6 +224,9 @@ export const placeOrder = async (req, res) => {
       items,
       paymentMethod,
       customerNote,
+      deviceId,
+      latitude,
+      longitude,
     } = req.body;
 
     if (
@@ -285,6 +303,45 @@ export const placeOrder = async (req, res) => {
     const normalizedPaymentMethod =
       paymentMethod === "cash" ? "counter" : paymentMethod || "counter";
 
+    // ==========================================
+    // GEOFENCE — counter orders must come from inside the restaurant
+    // Online orders are already paid upfront, so they skip this check.
+    // ==========================================
+    const geofenceConfigured =
+      !!vendor.enableGeofencing &&
+      isValidCoordinate(vendor.latitude, vendor.longitude);
+
+    if (normalizedPaymentMethod !== "online" && geofenceConfigured) {
+      const customerLat = Number(latitude);
+      const customerLng = Number(longitude);
+
+      if (!isValidCoordinate(customerLat, customerLng)) {
+        return res.status(403).json({
+          success: false,
+          code: "LOCATION_REQUIRED",
+          message:
+            "Please allow location access so we can confirm you are inside the restaurant premises.",
+        });
+      }
+
+      const radius = Number(vendor.geofenceRadiusMeters) || 150;
+      const distance = haversineDistanceMeters(
+        customerLat,
+        customerLng,
+        vendor.latitude,
+        vendor.longitude
+      );
+
+      if (distance > radius) {
+        return res.status(403).json({
+          success: false,
+          code: "OUTSIDE_GEOFENCE",
+          distanceMeters: Math.round(distance),
+          message: "Please order from inside the restaurant premises.",
+        });
+      }
+    }
+
     const finalItems = [];
 
     let subtotal = 0;
@@ -346,6 +403,108 @@ export const placeOrder = async (req, res) => {
       (subtotal + tax).toFixed(2)
     );
 
+    // ==========================================
+    // RUNNING TABLE TAB — append a new round instead of creating a second bill
+    // ==========================================
+    const runningOrder = await Order.findOne({
+      vendorId,
+      tableId,
+      orderStatus: { $nin: ["completed", "cancelled"] },
+    }).sort({ createdAt: -1 });
+
+    if (runningOrder) {
+      const batchNumber = (runningOrder.batchCount || 1) + 1;
+      const roundItems = finalItems.map((item) => ({ ...item, batchNumber }));
+
+      runningOrder.items.push(...roundItems);
+
+      const newSubtotal = round2(runningOrder.subtotal + subtotal);
+      runningOrder.subtotal = newSubtotal;
+      runningOrder.tax = round2(newSubtotal * 0.05);
+      runningOrder.totalAmount = round2(newSubtotal + runningOrder.tax);
+      runningOrder.batchCount = batchNumber;
+
+      // The new round has to be cooked, so put the tab back in the queue.
+      runningOrder.orderStatus = "pending";
+
+      // A previously settled tab collects again for the added food.
+      if (runningOrder.paymentStatus === "paid") {
+        runningOrder.paymentStatus = "pending";
+      }
+
+      if (customerNote?.trim()) {
+        runningOrder.customerNote = [runningOrder.customerNote, customerNote.trim()]
+          .filter(Boolean)
+          .join(" • ");
+      }
+
+      await runningOrder.save();
+
+      const occupiedTable = await markTableOccupied(table._id, runningOrder._id);
+
+      res.status(200).json({
+        success: true,
+        message: `Added to Table ${table.tableNumber} running bill`,
+        runningTab: true,
+        batchNumber,
+        amountDue: round2(
+          runningOrder.totalAmount - (runningOrder.amountPaid || 0)
+        ),
+        order: runningOrder,
+        table: occupiedTable,
+      });
+
+      try {
+        const io = req.app.get("io");
+        if (io) {
+          emitOrderAddon(io, {
+            order: runningOrder,
+            table: occupiedTable || table,
+            batchNumber,
+            newItems: roundItems,
+          });
+        }
+      } catch (e) {
+        console.error("Socket emit order:addon error:", e);
+      }
+
+      return;
+    }
+
+    // ==========================================
+    // SILENT DEVICE RATE-LIMIT — one bill per phone
+    // (Appending to this table's running tab already returned above.)
+    // ==========================================
+    const normalizedDeviceId =
+      typeof deviceId === "string" ? deviceId.trim().slice(0, 128) : "";
+
+    if (normalizedDeviceId) {
+      const deviceOrders = await Order.find({
+        vendorId,
+        deviceId: normalizedDeviceId,
+        paymentStatus: { $ne: "paid" },
+        orderStatus: { $nin: ["completed", "cancelled"] },
+      }).select("_id orderStatus tableId");
+
+      const hasPendingOrder = deviceOrders.some(
+        (o) => o.orderStatus === "pending"
+      );
+
+      if (hasPendingOrder || deviceOrders.length > 2) {
+        return res.status(429).json({
+          success: false,
+          code: "DEVICE_ORDER_LIMIT",
+          message:
+            "You already have an active order in progress. Please add items to your running table bill instead.",
+        });
+      }
+    }
+
+    const autoAcceptAt =
+      normalizedPaymentMethod === "counter"
+        ? new Date(Date.now() + AUTO_ACCEPT_MS)
+        : null;
+
     const order = await Order.create({
       vendorId,
       tableId,
@@ -357,6 +516,8 @@ export const placeOrder = async (req, res) => {
       // Online orders become "paid" only after the gateway verifies the payment.
       paymentStatus: "pending",
       customerNote: customerNote?.trim() || "",
+      deviceId: normalizedDeviceId,
+      autoAcceptAt,
     });
 
     // Any QR order (online or pay-at-counter) occupies the table immediately.
@@ -369,28 +530,17 @@ export const placeOrder = async (req, res) => {
       table: occupiedTable,
     });
 
-    // Emit new-order + table-updated so vendor screens refresh live
+    // Emit order:created + table:updated so vendor AND chef screens react live
     try {
       const io = req.app.get("io");
       if (io) {
-        const roomId = `vendor:${String(vendorId)}`;
-        io.to(roomId).emit("new-order", {
-          type: "new-order",
-          orderId: order._id,
-          orderNumber: `ORD-${order._id.toString().slice(-4).toUpperCase()}`,
-          vendorId: String(vendorId),
-          table: table.tableNumber,
-          tableId: String(table._id),
-          total: totalAmount,
-          paymentMethod: order.paymentMethod,
-          paymentStatus: order.paymentStatus,
-          status: order.orderStatus,
-          createdAt: order.createdAt,
-        });
-        emitTableUpdate(io, vendorId, occupiedTable);
+        emitOrderCreated(io, { order, table: occupiedTable || table });
       }
+
+      // Pay-at-counter orders accept themselves after the 10s reject window
+      if (autoAcceptAt) scheduleAutoAccept(io, order);
     } catch (e) {
-      console.error("Socket emit new-order error:", e);
+      console.error("Socket emit order:created error:", e);
     }
   } catch (error) {
     console.error("Place Order Error:", error);
@@ -407,6 +557,9 @@ export const placeOrder = async (req, res) => {
 // ==============================
 export const getVendorOrders = async (req, res) => {
   try {
+    // Catch up on auto-accepts missed while the server was restarting
+    await sweepAutoAcceptOrders(req.app.get("io"), req.user.vendorId);
+
     const orders = await Order.find({
       vendorId: req.user.vendorId,
     })
@@ -442,6 +595,9 @@ export const getChefOrders = async (req, res) => {
     }
 
     const vendorId = req.user.vendorId;
+
+    // Catch up on auto-accepts missed while the server was restarting
+    await sweepAutoAcceptOrders(req.app.get("io"), vendorId);
 
     const orders = await Order.find({ vendorId })
       .populate("tableId", "tableNumber")
@@ -552,6 +708,10 @@ export const updatePaymentStatus = async (req, res) => {
 
     order.paymentStatus = paymentStatus;
 
+    if (paymentStatus === "paid") {
+      order.amountPaid = order.totalAmount;
+    }
+
     // Auto-complete pay-at-counter orders when the desk confirms payment
     const isCounterOrder =
       order.paymentMethod === "counter" || order.paymentMethod === "cash";
@@ -573,35 +733,22 @@ export const updatePaymentStatus = async (req, res) => {
       table,
     });
 
-    // Emit payment-status-updated event via Socket.IO
+    // Notify the store and the customer's phone (payment + status)
     try {
       const io = req.app.get("io");
       if (io) {
-        const roomId = `vendor:${order.vendorId.toString()}`;
-        io.to(roomId).emit("payment-status-updated", {
+        const payload = serializeOrder(order, table);
+        const roomId = legacyStoreRoom(order.vendorId);
+        const paymentPayload = {
+          ...payload,
           type: "payment-status-updated",
-          orderId: order._id,
-          orderNumber: `ORD-${order._id.toString().slice(-4).toUpperCase()}`,
-          vendorId: order.vendorId.toString(),
           paymentStatus,
-          tableId: String(order.tableId),
           tableStatus: table?.status,
-          updatedAt: order.updatedAt,
-        });
+        };
+        io.to(roomId).emit("payment-status-updated", paymentPayload);
+        io.to(`store:${String(order.vendorId)}`).emit("payment-status-updated", paymentPayload);
 
-        emitTableUpdate(io, order.vendorId, table);
-
-        // Also emit order-status-updated if order was auto-completed
-        if (paymentStatus === "paid" && order.orderStatus === "completed") {
-          io.to(roomId).emit("order-status-updated", {
-            type: "order-status-updated",
-            orderId: order._id,
-            orderNumber: `ORD-${order._id.toString().slice(-4).toUpperCase()}`,
-            vendorId: order.vendorId.toString(),
-            orderStatus: "completed",
-            updatedAt: order.updatedAt,
-          });
-        }
+        emitOrderUpdated(io, { order, table });
       }
     } catch (e) {
       console.error("Socket emit payment-status-updated error:", e);
@@ -678,23 +825,11 @@ export const updateOrderStatus = async (req, res) => {
       table,
     });
 
-    // Emit order-status-updated event via Socket.IO
+    // Notify the store AND the customer's order room
     try {
       const io = req.app.get("io");
       if (io) {
-        const vendorRoomId = `vendor:${order.vendorId.toString()}`;
-        const orderRoomId = `order:${order._id.toString()}`;
-        const statusPayload = {
-          type: "order-status-updated",
-          orderId: order._id.toString(),
-          orderNumber: `ORD-${order._id.toString().slice(-4).toUpperCase()}`,
-          vendorId: order.vendorId.toString(),
-          status,
-          updatedAt: order.updatedAt,
-        };
-        io.to(vendorRoomId).emit("order-status-updated", statusPayload);
-        io.to(orderRoomId).emit("order-status-updated", statusPayload);
-        emitTableUpdate(io, order.vendorId, table);
+        emitOrderUpdated(io, { order, table });
       }
     } catch (e) {
       console.error("Socket emit order-status-updated error:", e);

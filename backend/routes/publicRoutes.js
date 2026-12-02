@@ -1,5 +1,5 @@
 import express from "express";
-import { getPublicMenu } from "../controllers/publicController.js";
+import { getPublicMenu, getPublicOrder } from "../controllers/publicController.js";
 
 import {
   placeOrder,
@@ -21,6 +21,7 @@ router.get("/test", (req, res) => {
 
 router.get("/menu/:vendorId/:tableId", getPublicMenu);
 router.post("/orders", placeOrder);
+router.get("/orders/:orderId", getPublicOrder);
 
 // Razorpay
 router.post("/payments/create", createRazorpayOrder);

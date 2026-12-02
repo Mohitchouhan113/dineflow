@@ -35,6 +35,7 @@ function App() {
           
           {/* Public Customer Routes */}
           <Route path="/menu/:vendorId/:tableId" element={<PublicMenu />} />
+          <Route path="/order/:orderId" element={<OrderSuccess />} />
           <Route path="/order-success" element={<OrderSuccess />} />
 
           {/* Chef Route (chef role only) */}

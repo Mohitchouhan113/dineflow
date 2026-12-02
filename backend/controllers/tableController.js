@@ -8,6 +8,7 @@ import {
   freeTable,
   hasUnpaidOrders,
 } from "../utils/tableOccupancy.js";
+import { emitOrderUpdated } from "../utils/orderEvents.js";
 
 // CREATE TABLE
 export const createTable = async (req, res) => {
@@ -111,6 +112,7 @@ export const getAllTables = async (req, res) => {
         table.status = "occupied";
         table.occupiedSince = entry.since;
         table.currentOrderId = latestOrder._id;
+        table.activeSessionId = latestOrder._id;
         await table.save();
       }
 
@@ -267,6 +269,67 @@ export const releaseTable = async (req, res) => {
     });
   } catch (error) {
     console.error("Release Table Error:", error);
+    res.status(500).json({ success: false, message: "Server error" });
+  }
+};
+
+// CLEAR TABLE — guest has left (fully paid). Marks open orders completed and
+// releases the table back to available.
+export const clearTable = async (req, res) => {
+  try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(400).json({ success: false, message: "Invalid table ID" });
+    }
+
+    const table = await Table.findOne({
+      _id: req.params.id,
+      vendorId: req.user.vendorId,
+    });
+
+    if (!table) {
+      return res.status(404).json({ success: false, message: "Table not found" });
+    }
+
+    const openOrders = await Order.find({
+      vendorId: req.user.vendorId,
+      tableId: table._id,
+      orderStatus: { $ne: "cancelled" },
+      $or: [
+        { orderStatus: { $in: ACTIVE_ORDER_STATUSES } },
+        { paymentStatus: { $ne: "paid" } },
+      ],
+    });
+
+    const unpaid = openOrders.filter((order) => order.paymentStatus !== "paid");
+    if (unpaid.length > 0) {
+      return res.status(400).json({
+        success: false,
+        message:
+          "This table still has an unpaid order. Settle the payment before clearing it.",
+      });
+    }
+
+    const freed = await freeTable(table._id);
+
+    for (const order of openOrders) {
+      order.orderStatus = "completed";
+      await order.save();
+    }
+
+    const io = req.app.get("io");
+    for (const order of openOrders) {
+      emitOrderUpdated(io, { order, table: freed });
+    }
+    emitTableUpdate(io, req.user.vendorId, freed);
+
+    res.status(200).json({
+      success: true,
+      message: `Table ${freed.tableNumber} cleared — guest left`,
+      table: freed,
+      completedOrders: openOrders.map((order) => order._id),
+    });
+  } catch (error) {
+    console.error("Clear Table Error:", error);
     res.status(500).json({ success: false, message: "Server error" });
   }
 };

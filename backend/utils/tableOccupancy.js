@@ -16,8 +16,9 @@ const blockingOrderFilter = (tableId) => ({
 
 export const emitTableUpdate = (io, vendorId, table) => {
   if (!io || !table) return;
-  io.to(`vendor:${String(vendorId)}`).emit("table-updated", {
-    type: "table-updated",
+
+  const payload = {
+    type: "table:updated",
     vendorId: String(vendorId),
     table: {
       _id: table._id,
@@ -27,7 +28,13 @@ export const emitTableUpdate = (io, vendorId, table) => {
       currentOrderId: table.currentOrderId,
     },
     updatedAt: new Date().toISOString(),
-  });
+  };
+
+  // Both the current `store:` room and the legacy `vendor:` room listen.
+  for (const room of [`store:${String(vendorId)}`, `vendor:${String(vendorId)}`]) {
+    io.to(room).emit("table:updated", payload);
+    io.to(room).emit("table-updated", payload);
+  }
 };
 
 /** Mark a table occupied, keeping the original seating time for later orders. */
@@ -37,7 +44,10 @@ export const markTableOccupied = async (tableId, orderId) => {
 
   table.status = "occupied";
   if (!table.occupiedSince) table.occupiedSince = new Date();
-  if (orderId) table.currentOrderId = orderId;
+  if (orderId) {
+    table.currentOrderId = orderId;
+    table.activeSessionId = orderId;
+  }
   await table.save();
 
   return table;
@@ -59,10 +69,12 @@ export const syncTableStatus = async (tableId) => {
     table.status = "occupied";
     if (!table.occupiedSince) table.occupiedSince = new Date();
     table.currentOrderId = blocking._id;
+    table.activeSessionId = blocking._id;
   } else {
     table.status = "available";
     table.occupiedSince = null;
     table.currentOrderId = null;
+    table.activeSessionId = null;
   }
 
   await table.save();
@@ -77,6 +89,7 @@ export const freeTable = async (tableId) => {
   table.status = "available";
   table.occupiedSince = null;
   table.currentOrderId = null;
+  table.activeSessionId = null;
   await table.save();
 
   return table;

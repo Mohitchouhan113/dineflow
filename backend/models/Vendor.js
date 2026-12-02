@@ -93,6 +93,29 @@ const vendorSchema = new mongoose.Schema(
       default: false,
     },
 
+    // Anti-fake-order geofence (set with the one-click location capture)
+    latitude: {
+      type: Number,
+      default: null,
+    },
+
+    longitude: {
+      type: Number,
+      default: null,
+    },
+
+    geofenceRadiusMeters: {
+      type: Number,
+      default: 150,
+      min: 10,
+      max: 5000,
+    },
+
+    enableGeofencing: {
+      type: Boolean,
+      default: false,
+    },
+
     subscriptionPlan: {
       type: String,
       enum: ["free", "basic", "pro", "premium"],

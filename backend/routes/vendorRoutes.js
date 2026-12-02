@@ -34,6 +34,7 @@ import {
   regenerateQR,
   regenerateAllQR,
   releaseTable,
+  clearTable,
 } from "../controllers/tableController.js";
 
 import upload from "../middleware/uploadMiddleware.js";
@@ -41,7 +42,7 @@ import upload from "../middleware/uploadMiddleware.js";
 import { protect } from "../middleware/authMiddleware.js";
 import { authorizeRoles } from "../middleware/roleMiddleware.js";
 
-import { getVendorOrders, getActiveOrderForTable, updatePaymentStatus, getDashboardSummary, getVendorAnalytics } from "../controllers/orderController.js";
+import { getVendorOrders, getActiveOrderForTable, updatePaymentStatus, updateOrderStatus, getDashboardSummary, getVendorAnalytics } from "../controllers/orderController.js";
 import { getVendorSettings, updateVendorSettings, getVendorPublicInfo, changePassword, getPaymentSettings, updatePaymentSettings } from "../controllers/settingsController.js";
 import { getBillingInfo, createSubscriptionOrder, verifySubscriptionPayment, getSubscriptionStatus, getSubscriptionUsage } from "../controllers/billingController.js";
 import { enforcePlanLimit, checkRestricted } from "../middleware/subscriptionGuard.js";
@@ -122,6 +123,7 @@ router.get("/analytics", enforceAnalyticsRange, getVendorAnalytics);
 // ORDER ROUTES
 // ==============================
 router.get("/orders", getVendorOrders);
+router.patch("/orders/:id/status", updateOrderStatus);
 router.patch("/orders/:id/payment-status", updatePaymentStatus);
 router.get("/tables/:tableId/active-order", getActiveOrderForTable);
 
@@ -159,6 +161,7 @@ router.put("/tables/:id", updateTable);
 
 router.patch("/tables/:id/status", updateTableStatus);
 router.patch("/tables/:id/free", releaseTable);
+router.patch("/tables/:id/clear", clearTable);
 router.post("/tables/:id/regenerate-qr", regenerateQR);
 router.post("/tables/regenerate-all-qr", regenerateAllQR);
 

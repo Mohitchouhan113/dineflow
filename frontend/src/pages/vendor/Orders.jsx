@@ -4,6 +4,7 @@ import { Card, CardContent } from '../../components/ui/Card';
 import { StatusBadge } from '../../components/ui/StatusBadge';
 import { ShoppingBag, RefreshCw, Clock, CreditCard, Banknote, Filter, ChevronDown, ChevronUp, StickyNote, Check } from 'lucide-react';
 import api from '../../api/axios';
+import NewOrderAlert from '../../components/orders/NewOrderAlert';
 
 const STATUS_TABS = [
   { key: 'all', label: 'All' },
@@ -59,10 +60,30 @@ function PaymentStatusBadge({ status }) {
   );
 }
 
-function OrderCard({ order, onPaymentUpdate }) {
+function OrderCard({ order, onPaymentUpdate, onStatusUpdate }) {
   const [expanded, setExpanded] = useState(false);
   const [markingPaid, setMarkingPaid] = useState(false);
+  const [rejecting, setRejecting] = useState(false);
   const tableNumber = order.tableId?.tableNumber || order.tableId || '—';
+  const isPendingCounter =
+    order.orderStatus === 'pending' &&
+    ['cash', 'counter'].includes(order.paymentMethod);
+
+  const handleRejectFakeOrder = async () => {
+    if (!window.confirm('Reject this order as fake and free the table?')) return;
+    try {
+      setRejecting(true);
+      await api.patch(`/api/vendor/orders/${order._id}/status`, {
+        status: 'cancelled',
+      });
+      onStatusUpdate?.();
+    } catch (err) {
+      console.error('Failed to reject order:', err);
+      alert(err.response?.data?.message || 'Failed to reject order');
+    } finally {
+      setRejecting(false);
+    }
+  };
 
   const handleMarkAsPaid = async () => {
     if (!window.confirm('Confirm cash payment received?')) return;
@@ -93,11 +114,16 @@ function OrderCard({ order, onPaymentUpdate }) {
               <ShoppingBag className="w-4 h-4 text-primary" />
             </div>
             <div className="min-w-0">
-              <div className="flex items-center gap-2">
+                              <div className="flex items-center gap-2">
                 <span className="text-sm font-bold text-text-primary truncate">
                   Table {tableNumber}
                 </span>
                 <StatusBadge status={capitalize(order.orderStatus)} />
+                {(order.batchCount || 1) > 1 && (
+                  <span className="inline-flex items-center rounded-full border border-primary/20 bg-primary-soft px-2 py-0.5 text-[10px] font-bold text-primary">
+                    Running tab · {order.batchCount} rounds
+                  </span>
+                )}
               </div>
               <div className="flex items-center gap-2 mt-0.5">
                 <span className="text-xs text-text-muted flex items-center gap-1">
@@ -136,6 +162,11 @@ function OrderCard({ order, onPaymentUpdate }) {
                   <span className="text-text-secondary">
                     <span className="font-medium text-text-primary">{item.quantity}×</span>{' '}
                     {item.name}
+                    {(order.batchCount || 1) > 1 && (
+                      <span className="ml-2 rounded bg-surface-muted px-1.5 py-0.5 text-[10px] font-semibold text-text-muted">
+                        R{item.batchNumber || 1}
+                      </span>
+                    )}
                   </span>
                   <span className="text-text-primary font-medium">{formatCurrency(item.total)}</span>
                 </div>
@@ -163,6 +194,24 @@ function OrderCard({ order, onPaymentUpdate }) {
               <div className="mt-3 p-2.5 rounded-lg bg-surface-elevated border border-border/50 flex items-start gap-2">
                 <StickyNote className="w-3.5 h-3.5 text-text-muted mt-0.5 shrink-0" />
                 <span className="text-xs text-text-secondary">{order.customerNote}</span>
+              </div>
+            )}
+
+            {/* Reject a prank counter order — frees the table immediately */}
+            {isPendingCounter && (
+              <div className="mt-3 pt-3 border-t border-border/50 space-y-2">
+                <button
+                  onClick={handleRejectFakeOrder}
+                  disabled={rejecting}
+                  className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-sm font-bold bg-danger-soft text-danger border border-danger/20 hover:bg-danger/10 transition-colors disabled:opacity-50"
+                >
+                  {rejecting ? 'Rejecting…' : '❌ Reject Fake Order'}
+                </button>
+                {order.autoAcceptAt && (
+                  <p className="text-center text-[11px] text-text-muted">
+                    Auto-accepts in the kitchen shortly if you do nothing · {order.autoAccepted ? 'auto-accepted' : '10s safety window'}
+                  </p>
+                )}
               </div>
             )}
 
@@ -234,10 +283,10 @@ export default function Orders() {
     fetchOrders();
   }, [fetchOrders]);
 
-  // Auto-refresh every 15 seconds
+  // 4s polling fallback (keeps orders live even without a socket)
   useEffect(() => {
     if (!autoRefresh) return;
-    const interval = setInterval(() => fetchOrders(false), 15000);
+    const interval = setInterval(() => fetchOrders(false), 4000);
     return () => clearInterval(interval);
   }, [autoRefresh, fetchOrders]);
 
@@ -248,6 +297,8 @@ export default function Orders() {
     const handlePaymentUpdate = () => fetchOrders();
 
     window.addEventListener("socket:new-order", handleNewOrder);
+    window.addEventListener("socket:order-created", handleNewOrder);
+    window.addEventListener("socket:order-updated", handleStatusUpdate);
     window.addEventListener("socket:order-status-updated", handleStatusUpdate);
     window.addEventListener("socket:payment-status-updated", handlePaymentUpdate);
     // Also listen for subscription plan updates
@@ -255,6 +306,8 @@ export default function Orders() {
 
     return () => {
       window.removeEventListener("socket:new-order", handleNewOrder);
+      window.removeEventListener("socket:order-created", handleNewOrder);
+      window.removeEventListener("socket:order-updated", handleStatusUpdate);
       window.removeEventListener("socket:order-status-updated", handleStatusUpdate);
       window.removeEventListener("socket:payment-status-updated", handlePaymentUpdate);
       window.removeEventListener("socket:subscription-plan-updated", handlePaymentUpdate);
@@ -288,6 +341,8 @@ export default function Orders() {
 
   return (
     <div className="space-y-6">
+      <NewOrderAlert mode="vendor" />
+
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
@@ -416,6 +471,7 @@ export default function Orders() {
                     )
                   );
                 }}
+                onStatusUpdate={fetchOrders}
               />
             ))}
         </div>
