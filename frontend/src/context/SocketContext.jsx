@@ -165,6 +165,11 @@ export function SocketProvider({ children }) {
       window.dispatchEvent(new CustomEvent("socket:payment-status-updated", { detail: data }));
     };
 
+    const handleTableUpdated = (data) => {
+      // Occupancy / payment badge changes land on the Tables dashboard live
+      window.dispatchEvent(new CustomEvent("socket:table-updated", { detail: data }));
+    };
+
     const handleSubscriptionPaymentUpdated = (data) => {
       window.dispatchEvent(new CustomEvent("socket:subscription-payment-updated", { detail: data }));
     };
@@ -172,12 +177,14 @@ export function SocketProvider({ children }) {
     socket.on("new-order", handleNewOrder);
     socket.on("order-status-updated", handleOrderStatusUpdated);
     socket.on("payment-status-updated", handlePaymentStatusUpdated);
+    socket.on("table-updated", handleTableUpdated);
     socket.on("subscription-payment-updated", handleSubscriptionPaymentUpdated);
 
     return () => {
       socket.off("new-order", handleNewOrder);
       socket.off("order-status-updated", handleOrderStatusUpdated);
       socket.off("payment-status-updated", handlePaymentStatusUpdated);
+      socket.off("table-updated", handleTableUpdated);
       socket.off("subscription-payment-updated", handleSubscriptionPaymentUpdated);
     };
   }, [getUserInfo]);

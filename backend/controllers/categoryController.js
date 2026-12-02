@@ -1,4 +1,5 @@
 import Category from "../models/Category.js";
+import { ensureDefaultCategories } from "../utils/defaultCategories.js";
 
 // ==============================
 // CREATE CATEGORY
@@ -55,13 +56,51 @@ export const createCategory = async (req, res) => {
 };
 
 // ==============================
+// LOAD DEFAULT CATEGORIES (existing vendors with none)
+// ==============================
+export const loadDefaultCategories = async (req, res) => {
+  try {
+    if (!req.user.vendorId) {
+      return res.status(400).json({
+        success: false,
+        message: "Vendor is not linked with this account",
+      });
+    }
+
+    const created = await ensureDefaultCategories(req.user.vendorId);
+
+    const categories = await Category.find({
+      vendorId: req.user.vendorId,
+    }).sort({ createdAt: 1 });
+
+    res.status(created.length ? 201 : 200).json({
+      success: true,
+      message: created.length
+        ? `${created.length} default categories added`
+        : "Default categories already exist",
+      createdCount: created.length,
+      count: categories.length,
+      categories,
+    });
+  } catch (error) {
+    console.error("Load Default Categories Error:", error);
+
+    res.status(500).json({
+      success: false,
+      message: "Could not create default categories",
+      details: [error?.name, error?.message].filter(Boolean),
+    });
+  }
+};
+
+// ==============================
 // GET ALL CATEGORIES
 // ==============================
 export const getAllCategories = async (req, res) => {
   try {
     const categories = await Category.find({
       vendorId: req.user.vendorId,
-    }).sort({ createdAt: -1 });
+    }).sort({ createdAt: 1 });
 
     res.status(200).json({
       success: true,

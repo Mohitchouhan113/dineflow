@@ -143,7 +143,7 @@ export default function AdminVendors() {
         {toast && (
           <motion.div initial={{ opacity: 0, y: -20 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -20 }}
             className="fixed top-4 right-4 z-[100] px-5 py-3 rounded-xl text-sm font-medium shadow-lg border backdrop-blur-md"
-            style={{ background: toast.type === 'success' ? 'rgba(34,197,94,0.15)' : 'rgba(239,68,68,0.15)', borderColor: toast.type === 'success' ? 'rgba(34,197,94,0.3)' : 'rgba(239,68,68,0.3)', color: toast.type === 'success' ? '#4ade80' : '#f87171' }}>
+            style={{ background: toast.type === 'success' ? 'rgba(34,197,94,0.15)' : 'rgba(239,68,68,0.15)', borderColor: toast.type === 'success' ? 'rgba(34,197,94,0.3)' : 'rgba(239,68,68,0.3)', color: toast.type === 'success' ? '#059669' : '#DC2626' }}>
             {toast.message}
           </motion.div>
         )}
@@ -155,7 +155,7 @@ export default function AdminVendors() {
           <h1 className="text-2xl font-bold text-text-primary">Vendors</h1>
           <p className="text-text-secondary text-sm">Manage all restaurants on the platform.</p>
         </div>
-        <Button onClick={openCreateModal} className="gap-2 bg-primary hover:bg-primary-hover text-background font-semibold">
+        <Button onClick={openCreateModal} className="gap-2 bg-primary hover:bg-primary-hover text-white font-semibold">
           <Plus className="w-4 h-4" /> Add Vendor
         </Button>
       </div>
@@ -178,18 +178,18 @@ export default function AdminVendors() {
                     <div className="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center"><Store className="w-5 h-5 text-primary"/></div>
                     <div><p className="font-semibold text-text-primary">{v.restaurantName}</p><p className="text-xs text-text-muted">{v.ownerId?.name || '—'} • {v.ownerId?.email || '—'}</p></div>
                   </div>
-                  <button onClick={()=>toggleStatus(v._id, v.isActive)} className={"p-1.5 rounded-lg transition-colors "+(v.isActive?"text-success hover:bg-success/10":"text-red-400 hover:bg-red-500/10")} title={v.isActive?"Deactivate":"Activate"}>
+                  <button onClick={()=>toggleStatus(v._id, v.isActive)} className={"p-1.5 rounded-lg transition-colors "+(v.isActive?"text-success hover:bg-success/10":"text-danger hover:bg-danger-soft")} title={v.isActive?"Deactivate":"Activate"}>
                     {v.isActive?<Power className="w-4 h-4"/>:<PowerOff className="w-4 h-4"/>}
                   </button>
                 </div>
                 <div className="grid grid-cols-3 gap-2 mb-3">
-                  <div className="text-center p-2 rounded-lg bg-surface-elevated/30"><p className="text-lg font-bold text-text-primary">{v.totalOrders||0}</p><p className="text-[10px] text-text-muted">Orders</p></div>
-                  <div className="text-center p-2 rounded-lg bg-surface-elevated/30"><p className="text-lg font-bold text-primary">₹{(v.totalSales||0).toLocaleString('en-IN')}</p><p className="text-[10px] text-text-muted">Sales</p></div>
-                  <div className="text-center p-2 rounded-lg bg-surface-elevated/30"><p className={"text-lg font-bold "+(v.isActive?"text-success":"text-red-400")}>{v.isActive?"Active":"Off"}</p><p className="text-[10px] text-text-muted">Status</p></div>
+                  <div className="text-center p-2 rounded-lg bg-surface-muted"><p className="text-lg font-bold text-text-primary">{v.totalOrders||0}</p><p className="text-[10px] text-text-muted">Orders</p></div>
+                  <div className="text-center p-2 rounded-lg bg-surface-muted"><p className="text-lg font-bold text-primary">₹{(v.totalSales||0).toLocaleString('en-IN')}</p><p className="text-[10px] text-text-muted">Sales</p></div>
+                  <div className="text-center p-2 rounded-lg bg-surface-muted"><p className={"text-lg font-bold "+(v.isActive?"text-success":"text-danger")}>{v.isActive?"Active":"Off"}</p><p className="text-[10px] text-text-muted">Status</p></div>
                 </div>
                 <div className="flex items-center justify-between text-xs">
                   <span className="px-2 py-0.5 rounded-full bg-primary/10 text-primary font-semibold uppercase">{v.subscriptionPlan||'free'}</span>
-                  <span className={"px-2 py-0.5 rounded-full font-semibold "+(v.subscriptionPaymentStatus==='paid'?"bg-success/10 text-success":"bg-yellow-500/10 text-yellow-400")}>{v.subscriptionPaymentStatus||'pending'}</span>
+                  <span className={"px-2 py-0.5 rounded-full font-semibold "+(v.subscriptionPaymentStatus==='paid'?"bg-success/10 text-success":"bg-warning-soft text-warning")}>{v.subscriptionPaymentStatus||'pending'}</span>
                 </div>
                 <Button onClick={()=>navigate('/admin/vendors/' + v._id)} variant="ghost" className="w-full mt-3 gap-2 text-sm"><Eye className="w-4 h-4"/> View Details</Button>
               </CardContent>
@@ -202,7 +202,7 @@ export default function AdminVendors() {
       <AnimatePresence>
         {showModal && (
           <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 flex items-start justify-center p-4 pt-[5vh] bg-black/60 backdrop-blur-sm overflow-y-auto">
+            className="fixed inset-0 z-50 flex items-start justify-center p-4 pt-[5vh] bg-gray-900/30 backdrop-blur-sm overflow-y-auto">
             <motion.div initial={{ opacity: 0, scale: 0.95, y: 20 }} animate={{ opacity: 1, scale: 1, y: 0 }} exit={{ opacity: 0, scale: 0.95, y: 20 }}
               className="w-full max-w-2xl bg-surface-higher border border-border/40 rounded-2xl shadow-2xl"
               onClick={e => e.stopPropagation()}>
@@ -226,7 +226,7 @@ export default function AdminVendors() {
               <form onSubmit={handleCreateVendor} className="p-6 space-y-6 max-h-[70vh] overflow-y-auto custom-scrollbar">
                 {/* Submit Error */}
                 {formErrors.submit && (
-                  <div className="p-3 rounded-xl bg-red-500/10 border border-red-500/20 text-red-400 text-sm">{formErrors.submit}</div>
+                  <div className="p-3 rounded-xl bg-danger-soft border border-danger/20 text-danger text-sm">{formErrors.submit}</div>
                 )}
 
                 {/* Restaurant Information */}
@@ -238,20 +238,20 @@ export default function AdminVendors() {
                     <div>
                       <label className="block text-xs font-medium text-text-muted mb-1.5">Restaurant Name *</label>
                       <Input placeholder="e.g. Burger King" value={form.restaurantName} onChange={e => handleFormChange('restaurantName', e.target.value)}
-                        className={formErrors.restaurantName ? 'border-red-500/50' : ''} />
-                      {formErrors.restaurantName && <p className="text-xs text-red-400 mt-1">{formErrors.restaurantName}</p>}
+                        className={formErrors.restaurantName ? 'border-danger/30' : ''} />
+                      {formErrors.restaurantName && <p className="text-xs text-danger mt-1">{formErrors.restaurantName}</p>}
                     </div>
                     <div>
                       <label className="block text-xs font-medium text-text-muted mb-1.5">Owner Name *</label>
                       <Input placeholder="e.g. John Doe" value={form.ownerName} onChange={e => handleFormChange('ownerName', e.target.value)}
-                        className={formErrors.ownerName ? 'border-red-500/50' : ''} />
-                      {formErrors.ownerName && <p className="text-xs text-red-400 mt-1">{formErrors.ownerName}</p>}
+                        className={formErrors.ownerName ? 'border-danger/30' : ''} />
+                      {formErrors.ownerName && <p className="text-xs text-danger mt-1">{formErrors.ownerName}</p>}
                     </div>
                     <div>
                       <label className="block text-xs font-medium text-text-muted mb-1.5">Email *</label>
                       <Input type="email" placeholder="owner@email.com" value={form.email} onChange={e => handleFormChange('email', e.target.value)}
-                        className={formErrors.email ? 'border-red-500/50' : ''} />
-                      {formErrors.email && <p className="text-xs text-red-400 mt-1">{formErrors.email}</p>}
+                        className={formErrors.email ? 'border-danger/30' : ''} />
+                      {formErrors.email && <p className="text-xs text-danger mt-1">{formErrors.email}</p>}
                     </div>
                     <div>
                       <label className="block text-xs font-medium text-text-muted mb-1.5">Phone</label>
@@ -277,14 +277,14 @@ export default function AdminVendors() {
                     <div>
                       <label className="block text-xs font-medium text-text-muted mb-1.5">Login Password *</label>
                       <Input type="password" placeholder="Min 6 characters" value={form.password} onChange={e => handleFormChange('password', e.target.value)}
-                        className={formErrors.password ? 'border-red-500/50' : ''} />
-                      {formErrors.password && <p className="text-xs text-red-400 mt-1">{formErrors.password}</p>}
+                        className={formErrors.password ? 'border-danger/30' : ''} />
+                      {formErrors.password && <p className="text-xs text-danger mt-1">{formErrors.password}</p>}
                     </div>
                     <div>
                       <label className="block text-xs font-medium text-text-muted mb-1.5">Confirm Password *</label>
                       <Input type="password" placeholder="Re-enter password" value={form.confirmPassword} onChange={e => handleFormChange('confirmPassword', e.target.value)}
-                        className={formErrors.confirmPassword ? 'border-red-500/50' : ''} />
-                      {formErrors.confirmPassword && <p className="text-xs text-red-400 mt-1">{formErrors.confirmPassword}</p>}
+                        className={formErrors.confirmPassword ? 'border-danger/30' : ''} />
+                      {formErrors.confirmPassword && <p className="text-xs text-danger mt-1">{formErrors.confirmPassword}</p>}
                     </div>
                   </div>
                 </div>
@@ -345,7 +345,7 @@ export default function AdminVendors() {
                   Cancel
                 </Button>
                 <Button onClick={handleCreateVendor} disabled={submitting}
-                  className="bg-primary hover:bg-primary-hover text-background font-semibold gap-2 min-w-[140px]">
+                  className="bg-primary hover:bg-primary-hover text-white font-semibold gap-2 min-w-[140px]">
                   {submitting ? (
                     <span className="flex items-center gap-2"><span className="w-4 h-4 border-2 border-background/30 border-t-background rounded-full animate-spin" /> Creating...</span>
                   ) : (

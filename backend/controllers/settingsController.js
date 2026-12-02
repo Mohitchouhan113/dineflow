@@ -33,6 +33,7 @@ export const getVendorSettings = async (req, res) => {
         minimumOrderAmount: vendor.minimumOrderAmount,
         acceptCash: vendor.acceptCash,
         acceptOnline: vendor.acceptOnline,
+        autoFreeTableOnOnlinePayment: vendor.autoFreeTableOnOnlinePayment || false,
         subscriptionPlan: vendor.subscriptionPlan,
       },
     });
@@ -51,7 +52,7 @@ export const updateVendorSettings = async (req, res) => {
       restaurantName, ownerName, phone, city, address,
       isOpen, openingTime, closingTime,
       gstPercentage, serviceChargePercentage, minimumOrderAmount,
-      acceptCash, acceptOnline,
+      acceptCash, acceptOnline, autoFreeTableOnOnlinePayment,
     } = req.body;
 
     const vendor = await Vendor.findOne({ ownerId: req.user._id });
@@ -72,6 +73,9 @@ export const updateVendorSettings = async (req, res) => {
     if (minimumOrderAmount !== undefined) vendor.minimumOrderAmount = Number(minimumOrderAmount);
     if (acceptCash !== undefined) vendor.acceptCash = acceptCash;
     if (acceptOnline !== undefined) vendor.acceptOnline = acceptOnline;
+    if (autoFreeTableOnOnlinePayment !== undefined) {
+      vendor.autoFreeTableOnOnlinePayment = !!autoFreeTableOnOnlinePayment;
+    }
 
     await vendor.save();
 
@@ -103,6 +107,7 @@ export const updateVendorSettings = async (req, res) => {
         minimumOrderAmount: vendor.minimumOrderAmount,
         acceptCash: vendor.acceptCash,
         acceptOnline: vendor.acceptOnline,
+        autoFreeTableOnOnlinePayment: vendor.autoFreeTableOnOnlinePayment || false,
       },
     });
   } catch (error) {

@@ -1,7 +1,14 @@
 import axios from 'axios';
 
+// In dev, stay on the Vite origin so vite.config.js proxies /api to the
+// backend (avoids CORS and keeps 127.0.0.1 / localhost interchangeable).
+// Production still uses VITE_API_URL when provided.
+const API_BASE_URL = import.meta.env.DEV
+  ? ''
+  : import.meta.env.VITE_API_URL || '';
+
 const api = axios.create({
-  baseURL: import.meta.env.VITE_API_URL || 'http://localhost:5000',
+  baseURL: API_BASE_URL,
 });
 
 // Add a request interceptor to attach the JWT token

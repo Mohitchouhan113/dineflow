@@ -1,28 +1,20 @@
 import React from 'react';
-import { motion } from 'framer-motion';
 
 export function LoadingSkeleton({ className }) {
-  return (
-    <motion.div
-      initial={{ opacity: 0.5 }}
-      animate={{ opacity: 1 }}
-      transition={{ repeat: Infinity, duration: 1, repeatType: 'reverse' }}
-      className={`bg-surface-elevated/50 rounded-xl border border-border/20 ${className}`}
-    />
-  );
+  return <div className={`skeleton ${className || ''}`} />;
 }
 
 export function EmptyState({ icon: Icon, title, description, action }) {
   return (
-    <div className="flex flex-col items-center justify-center p-12 text-center border border-dashed border-border/50 rounded-2xl bg-surface/50 w-full mt-6">
+    <div className="flex w-full flex-col items-center justify-center rounded-xl border border-dashed border-border bg-surface px-6 py-14 text-center">
       {Icon && (
-        <div className="w-16 h-16 rounded-full bg-surface-elevated flex items-center justify-center mb-4 border border-border/30">
-          <Icon className="w-8 h-8 text-text-muted" />
+        <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-primary-soft">
+          <Icon className="h-6 w-6 text-primary" />
         </div>
       )}
-      <h3 className="text-xl font-bold text-text-primary mb-2">{title}</h3>
-      <p className="text-sm text-text-secondary max-w-md mb-6">{description}</p>
-      {action}
+      <h3 className="text-base font-semibold text-text-primary">{title}</h3>
+      {description && <p className="mt-1.5 max-w-sm text-sm text-text-secondary">{description}</p>}
+      {action && <div className="mt-5">{action}</div>}
     </div>
   );
 }

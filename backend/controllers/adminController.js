@@ -293,7 +293,7 @@ export const getAdminAnalytics = async (req, res) => {
     }
     orders.forEach(o => { const key = new Date(o.createdAt).toISOString().slice(0, 10); if (trendMap[key]) { trendMap[key].orders++; if (o.paymentStatus === "paid") trendMap[key].revenue += o.totalAmount; } });
     const salesTrend = Object.values(trendMap).map(v => ({ ...v, revenue: Math.round(v.revenue) }));
-    const cashOrders = orders.filter(o => o.paymentMethod === "cash");
+    const cashOrders = orders.filter(o => o.paymentMethod === "counter" || o.paymentMethod === "cash");
     const onlineOrders = orders.filter(o => o.paymentMethod === "online");
     const paymentBreakdown = { cash: { count: cashOrders.length, revenue: Math.round(cashOrders.filter(o => o.paymentStatus === "paid").reduce((s, o) => s + o.totalAmount, 0)) }, online: { count: onlineOrders.length, revenue: Math.round(onlineOrders.filter(o => o.paymentStatus === "paid").reduce((s, o) => s + o.totalAmount, 0)) } };
     const vendorRankMap = {};

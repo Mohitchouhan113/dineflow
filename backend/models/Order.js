@@ -92,10 +92,11 @@ const orderSchema = new mongoose.Schema(
       default: "pending",
     },
 
+    // "counter" = pay at the desk after dining ("cash" kept for older orders)
     paymentMethod: {
       type: String,
-      enum: ["cash", "online"],
-      default: "cash",
+      enum: ["cash", "counter", "online"],
+      default: "counter",
     },
 
     razorpayOrderId: {

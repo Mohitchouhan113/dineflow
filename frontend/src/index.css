@@ -1,39 +1,122 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700&display=swap');
 
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
 @layer base {
+  html {
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
+
   body {
     @apply bg-background text-text-primary font-sans antialiased;
-    background-image: 
-      radial-gradient(ellipse at top, rgba(245, 158, 11, 0.05), transparent 600px),
-      url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noiseFilter'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noiseFilter)' opacity='0.02'/%3E%3C/svg%3E");
-    background-attachment: fixed;
+    font-feature-settings: 'cv02', 'cv03', 'cv04', 'ss01';
+  }
+
+  h1, h2, h3, h4, h5, h6 {
+    @apply tracking-tight;
+  }
+
+  ::selection {
+    background-color: #DDD8FF;
+    color: #2B2470;
+  }
+
+  /* Native controls in light mode */
+  select, input[type='date'], input[type='time'], input[type='datetime-local'] {
+    color-scheme: light;
+  }
+
+  input[type='checkbox'], input[type='radio'] {
+    accent-color: #5B4CE6;
+  }
+}
+
+@layer components {
+  /* Card surface: white, hairline border, soft elevation */
+  .surface-card {
+    @apply bg-surface border border-border rounded-xl shadow-card;
+  }
+
+  .card-pad {
+    @apply p-5;
+  }
+
+  /* Small status pill (light tinted) */
+  .pill {
+    @apply inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold leading-none;
+  }
+  .pill-success { @apply bg-success-soft text-success; }
+  .pill-warning { @apply bg-warning-soft text-warning; }
+  .pill-danger  { @apply bg-danger-soft text-danger; }
+  .pill-info    { @apply bg-info-soft text-info; }
+  .pill-brand   { @apply bg-primary-soft text-primary; }
+  .pill-neutral { @apply bg-surface-subtle text-text-secondary; }
+
+  /* Data table shell */
+  .data-table {
+    @apply w-full text-sm;
+  }
+  .data-table thead th {
+    @apply bg-surface-muted px-5 py-3.5 text-left text-[11px] font-semibold uppercase tracking-[0.07em] text-text-secondary whitespace-nowrap;
+  }
+  .data-table tbody td {
+    @apply px-5 py-4 text-text-body align-middle border-t border-[#F3F4F6];
+  }
+  .data-table tbody tr {
+    @apply transition-colors;
+  }
+  .data-table tbody tr:hover {
+    @apply bg-surface-muted;
+  }
+
+  /* Section label above grouped content */
+  .section-label {
+    @apply text-[11px] font-semibold uppercase tracking-[0.08em] text-text-muted;
+  }
+
+  /* Field label */
+  .field-label {
+    @apply block text-[13px] font-semibold text-text-primary mb-1.5;
+  }
+
+  /* Native select styled like inputs */
+  .select-input {
+    @apply h-10 w-full rounded-lg border border-border bg-surface px-3 text-sm text-text-primary
+           outline-none transition-colors focus:border-primary focus:ring-2 focus:ring-primary/20;
+  }
+
+  /* Loading shimmer */
+  .skeleton {
+    @apply animate-pulse rounded-lg bg-[#EEF1F6];
   }
 }
 
 @layer utilities {
-  .glass {
-    @apply bg-surface/80 backdrop-blur-md border border-white/5;
-  }
+  .no-scrollbar::-webkit-scrollbar { display: none; }
+  .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
 }
 
-/* Custom Scrollbar for a premium feel */
+/* Scrollbars — thin and light */
 ::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+  width: 8px;
+  height: 8px;
 }
 
 ::-webkit-scrollbar-track {
-  @apply bg-background;
+  background: transparent;
 }
 
 ::-webkit-scrollbar-thumb {
-  @apply bg-surface-elevated rounded-full border-2 border-background;
+  @apply bg-[#DCE1EA] rounded-full;
+  border: 2px solid transparent;
+  background-clip: content-box;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  @apply bg-text-muted;
+  @apply bg-[#C7CEDB];
+  background-clip: content-box;
 }

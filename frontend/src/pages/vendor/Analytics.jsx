@@ -35,15 +35,15 @@ import api from '../../api/axios';
 import useSubscriptionLimits from '../../hooks/useSubscriptionLimits';
 
 const STATUS_CONFIG = {
-  pending: { color: '#f59e0b', icon: Clock, label: 'Pending' },
-  accepted: { color: '#3b82f6', icon: CheckCircle2, label: 'Accepted' },
-  preparing: { color: '#f97316', icon: ChefHat, label: 'Preparing' },
-  ready: { color: '#10b981', icon: PackageCheck, label: 'Ready' },
-  completed: { color: '#22c55e', icon: CheckCircle2, label: 'Completed' },
-  cancelled: { color: '#ef4444', icon: XCircle, label: 'Cancelled' },
+  pending: { color: '#5B4CE6', icon: Clock, label: 'Pending' },
+  accepted: { color: '#2563EB', icon: CheckCircle2, label: 'Accepted' },
+  preparing: { color: '#D97706', icon: ChefHat, label: 'Preparing' },
+  ready: { color: '#059669', icon: PackageCheck, label: 'Ready' },
+  completed: { color: '#059669', icon: CheckCircle2, label: 'Completed' },
+  cancelled: { color: '#DC2626', icon: XCircle, label: 'Cancelled' },
 };
 
-const PIE_COLORS = ['#f59e0b', '#3b82f6', '#f97316', '#10b981', '#22c55e', '#ef4444'];
+const PIE_COLORS = ['#5B4CE6', '#2563EB', '#D97706', '#059669', '#059669', '#DC2626'];
 
 function formatCurrency(n) {
   return `₹${Number(n || 0).toLocaleString('en-IN')}`;
@@ -63,12 +63,12 @@ function formatTimeAgo(dateStr) {
 }
 
 const STATUS_COLORS = {
-  pending: 'bg-yellow-500/10 text-yellow-400 border-yellow-500/20',
-  accepted: 'bg-blue-500/10 text-blue-400 border-blue-500/20',
-  preparing: 'bg-orange-500/10 text-orange-400 border-orange-500/20',
-  ready: 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20',
-  completed: 'bg-green-500/10 text-green-400 border-green-500/20',
-  cancelled: 'bg-red-500/10 text-red-400 border-red-500/20',
+  pending: 'bg-warning-soft text-warning border-warning/25',
+  accepted: 'bg-info-soft text-info border-info/25',
+  preparing: 'bg-warning-soft text-warning border-warning/25',
+  ready: 'bg-success-soft text-success border-success/25',
+  completed: 'bg-success-soft text-success border-success/25',
+  cancelled: 'bg-danger-soft text-danger border-danger/20',
 };
 
 export default function Analytics() {
@@ -126,17 +126,17 @@ export default function Analytics() {
   // Payment pie data
   const totalPaymentOrders = (paymentOverview.cash?.count || 0) + (paymentOverview.online?.count || 0);
   const paymentPieData = totalPaymentOrders > 0 ? [
-    { name: 'Cash', value: paymentOverview.cash?.count || 0 },
+    { name: 'Counter', value: paymentOverview.cash?.count || 0 },
     { name: 'Online', value: paymentOverview.online?.count || 0 },
   ] : [];
 
   const CustomTooltip = ({ active, payload, label }) => {
     if (active && payload && payload.length) {
       return (
-        <div className="bg-surface-higher/95 backdrop-blur-xl border border-border/50 p-4 rounded-xl shadow-xl">
+        <div className="bg-surface/95 backdrop-blur-xl border border-border/50 p-4 rounded-xl shadow-xl">
           <p className="text-text-secondary text-xs mb-2 font-medium">{label}</p>
           {payload.map((p, i) => (
-            <p key={i} className="text-sm font-bold" style={{ color: p.color || '#f59e0b' }}>
+            <p key={i} className="text-sm font-bold" style={{ color: p.color || '#5B4CE6' }}>
               {p.name === 'revenue' ? `Revenue: ${formatCurrency(p.value)}` : `Orders: ${p.value}`}
             </p>
           ))}
@@ -173,7 +173,7 @@ export default function Analytics() {
           <h1 className="text-2xl font-bold text-text-primary">Analytics</h1>
           <p className="text-text-secondary text-sm">Track your restaurant performance and sales.</p>
         </div>
-        <div className="flex gap-1 p-1 rounded-xl bg-surface border border-border/50">
+        <div className="flex gap-0.5 rounded-lg border border-border bg-surface-muted p-1">
           {[{ v: '7', l: '7 Days', d: 7 }, { v: '30', l: '30 Days', d: 30 }, { v: '90', l: '90 Days', d: 90 }].map(({ v, l, d }) => {
             const disabled = d > maxDays;
             return (
@@ -184,9 +184,9 @@ export default function Analytics() {
               title={disabled ? `Upgrade plan to access ${l}` : ''}
               className={`relative px-4 py-2 rounded-lg text-xs font-semibold transition-all ${
                 range === v
-                  ? 'bg-surface-higher text-primary shadow-sm border border-border/50'
+                  ? 'bg-surface text-primary shadow-[0_1px_2px_rgba(17,24,39,0.08)]'
                   : disabled
-                    ? 'text-text-muted/40 cursor-not-allowed'
+                    ? 'text-text-muted/60 cursor-not-allowed'
                     : 'text-text-secondary hover:text-text-primary'
               }`}
             >
@@ -203,13 +203,11 @@ export default function Analytics() {
         <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0 }}>
           <Card className="border-border/40 hover:border-primary/20 transition-colors">
             <CardContent className="p-5">
-              <div className="flex items-center justify-between mb-3">
-                <span className="text-xs font-bold text-text-muted uppercase tracking-wider">Total Revenue</span>
-                <div className="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center">
-                  <DollarSign className="w-5 h-5 text-primary" />
-                </div>
+              <div className="mb-4 flex h-10 w-10 items-center justify-center rounded-lg bg-primary/10">
+                <DollarSign className="h-[18px] w-[18px] text-primary" />
               </div>
-              <p className="text-3xl font-bold text-primary">{formatCurrency(summary.totalRevenue)}</p>
+              <p className="text-[11.5px] font-semibold uppercase tracking-[0.06em] text-text-secondary">Total Revenue</p>
+              <p className="mt-1 text-[26px] font-bold leading-tight text-primary">{formatCurrency(summary.totalRevenue)}</p>
               <p className="text-xs text-text-muted mt-1">From paid orders</p>
             </CardContent>
           </Card>
@@ -218,13 +216,11 @@ export default function Analytics() {
         <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 }}>
           <Card className="border-border/40 hover:border-primary/20 transition-colors">
             <CardContent className="p-5">
-              <div className="flex items-center justify-between mb-3">
-                <span className="text-xs font-bold text-text-muted uppercase tracking-wider">Total Orders</span>
-                <div className="w-10 h-10 rounded-xl bg-blue-500/10 flex items-center justify-center">
-                  <ShoppingBag className="w-5 h-5 text-blue-400" />
-                </div>
+              <div className="mb-4 flex h-10 w-10 items-center justify-center rounded-lg bg-info-soft">
+                <ShoppingBag className="h-[18px] w-[18px] text-info" />
               </div>
-              <p className="text-3xl font-bold text-text-primary">{summary.totalOrders || 0}</p>
+              <p className="text-[11.5px] font-semibold uppercase tracking-[0.06em] text-text-secondary">Total Orders</p>
+              <p className="mt-1 text-[26px] font-bold leading-tight text-text-primary">{summary.totalOrders || 0}</p>
               <p className="text-xs text-text-muted mt-1">In selected period</p>
             </CardContent>
           </Card>
@@ -233,13 +229,11 @@ export default function Analytics() {
         <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.2 }}>
           <Card className="border-border/40 hover:border-primary/20 transition-colors">
             <CardContent className="p-5">
-              <div className="flex items-center justify-between mb-3">
-                <span className="text-xs font-bold text-text-muted uppercase tracking-wider">Avg Order Value</span>
-                <div className="w-10 h-10 rounded-xl bg-emerald-500/10 flex items-center justify-center">
-                  <TrendingUp className="w-5 h-5 text-emerald-400" />
-                </div>
+              <div className="mb-4 flex h-10 w-10 items-center justify-center rounded-lg bg-success-soft">
+                <TrendingUp className="h-[18px] w-[18px] text-success" />
               </div>
-              <p className="text-3xl font-bold text-text-primary">{formatCurrency(summary.avgOrderValue)}</p>
+              <p className="text-[11.5px] font-semibold uppercase tracking-[0.06em] text-text-secondary">Avg Order Value</p>
+              <p className="mt-1 text-[26px] font-bold leading-tight text-text-primary">{formatCurrency(summary.avgOrderValue)}</p>
               <p className="text-xs text-text-muted mt-1">Per paid order</p>
             </CardContent>
           </Card>
@@ -248,13 +242,11 @@ export default function Analytics() {
         <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.3 }}>
           <Card className="border-border/40 hover:border-primary/20 transition-colors">
             <CardContent className="p-5">
-              <div className="flex items-center justify-between mb-3">
-                <span className="text-xs font-bold text-text-muted uppercase tracking-wider">Completed</span>
-                <div className="w-10 h-10 rounded-xl bg-green-500/10 flex items-center justify-center">
-                  <CheckCircle2 className="w-5 h-5 text-green-400" />
-                </div>
+              <div className="mb-4 flex h-10 w-10 items-center justify-center rounded-lg bg-success-soft">
+                <CheckCircle2 className="h-[18px] w-[18px] text-success" />
               </div>
-              <p className="text-3xl font-bold text-text-primary">{summary.completedOrders || 0}</p>
+              <p className="text-[11.5px] font-semibold uppercase tracking-[0.06em] text-text-secondary">Completed</p>
+              <p className="mt-1 text-[26px] font-bold leading-tight text-text-primary">{summary.completedOrders || 0}</p>
               <p className="text-xs text-text-muted mt-1">{summary.completionRate || 0}% completion rate</p>
             </CardContent>
           </Card>
@@ -274,22 +266,22 @@ export default function Analytics() {
                 <AreaChart data={revenueTrend} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
                   <defs>
                     <linearGradient id="colorRevenue2" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="#f59e0b" stopOpacity={0.5} />
-                      <stop offset="70%" stopColor="#f59e0b" stopOpacity={0.1} />
-                      <stop offset="100%" stopColor="#f59e0b" stopOpacity={0} />
+                      <stop offset="0%" stopColor="#5B4CE6" stopOpacity={0.5} />
+                      <stop offset="70%" stopColor="#5B4CE6" stopOpacity={0.1} />
+                      <stop offset="100%" stopColor="#5B4CE6" stopOpacity={0} />
                     </linearGradient>
                     <linearGradient id="colorOrders" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="#3b82f6" stopOpacity={0.3} />
-                      <stop offset="100%" stopColor="#3b82f6" stopOpacity={0} />
+                      <stop offset="0%" stopColor="#2563EB" stopOpacity={0.3} />
+                      <stop offset="100%" stopColor="#2563EB" stopOpacity={0} />
                     </linearGradient>
                   </defs>
-                  <CartesianGrid strokeDasharray="4 4" vertical={false} stroke="rgba(255, 190, 100, 0.05)" />
-                  <XAxis dataKey="name" stroke="#9e9389" fontSize={11} tickLine={false} axisLine={false} dy={15} />
-                  <YAxis yAxisId="revenue" stroke="#9e9389" fontSize={11} tickLine={false} axisLine={false} tickFormatter={(v) => `₹${v >= 1000 ? (v / 1000).toFixed(1) + 'k' : v}`} dx={-10} />
-                  <YAxis yAxisId="orders" orientation="right" stroke="#9e9389" fontSize={11} tickLine={false} axisLine={false} dx={10} />
-                  <Tooltip content={<CustomTooltip />} cursor={{ stroke: 'rgba(255, 190, 100, 0.2)', strokeWidth: 1, strokeDasharray: '4 4' }} />
-                  <Area yAxisId="revenue" type="monotone" dataKey="revenue" name="revenue" stroke="#f59e0b" strokeWidth={3} fillOpacity={1} fill="url(#colorRevenue2)" animationDuration={1500} />
-                  <Area yAxisId="orders" type="monotone" dataKey="orders" name="orders" stroke="#3b82f6" strokeWidth={2} fillOpacity={1} fill="url(#colorOrders)" animationDuration={1500} strokeDasharray="6 3" />
+                  <CartesianGrid strokeDasharray="4 4" vertical={false} stroke="#E5E7EB" />
+                  <XAxis dataKey="name" stroke="#9CA3AF" fontSize={11} tickLine={false} axisLine={false} dy={15} />
+                  <YAxis yAxisId="revenue" stroke="#9CA3AF" fontSize={11} tickLine={false} axisLine={false} tickFormatter={(v) => `₹${v >= 1000 ? (v / 1000).toFixed(1) + 'k' : v}`} dx={-10} />
+                  <YAxis yAxisId="orders" orientation="right" stroke="#9CA3AF" fontSize={11} tickLine={false} axisLine={false} dx={10} />
+                  <Tooltip content={<CustomTooltip />} cursor={{ stroke: '#C9C3F7', strokeWidth: 1, strokeDasharray: '4 4' }} />
+                  <Area yAxisId="revenue" type="monotone" dataKey="revenue" name="revenue" stroke="#5B4CE6" strokeWidth={3} fillOpacity={1} fill="url(#colorRevenue2)" animationDuration={1500} />
+                  <Area yAxisId="orders" type="monotone" dataKey="orders" name="orders" stroke="#2563EB" strokeWidth={2} fillOpacity={1} fill="url(#colorOrders)" animationDuration={1500} strokeDasharray="6 3" />
                 </AreaChart>
               </ResponsiveContainer>
             </div>
@@ -329,7 +321,7 @@ export default function Analytics() {
                           content={({ active, payload }) => {
                             if (active && payload && payload.length) {
                               return (
-                                <div className="bg-surface-higher/95 backdrop-blur-xl border border-border/50 p-3 rounded-xl shadow-xl">
+                                <div className="bg-surface/95 backdrop-blur-xl border border-border/50 p-3 rounded-xl shadow-xl">
                                   <p className="text-sm font-bold text-text-primary">{payload[0].name}: {payload[0].value}</p>
                                 </div>
                               );
@@ -387,14 +379,14 @@ export default function Analytics() {
                           dataKey="value"
                           animationDuration={1200}
                         >
-                          <Cell fill="#f59e0b" />
-                          <Cell fill="#3b82f6" />
+                          <Cell fill="#5B4CE6" />
+                          <Cell fill="#2563EB" />
                         </Pie>
                         <Tooltip
                           content={({ active, payload }) => {
                             if (active && payload && payload.length) {
                               return (
-                                <div className="bg-surface-higher/95 backdrop-blur-xl border border-border/50 p-3 rounded-xl shadow-xl">
+                                <div className="bg-surface/95 backdrop-blur-xl border border-border/50 p-3 rounded-xl shadow-xl">
                                   <p className="text-sm font-bold text-text-primary">{payload[0].name}: {payload[0].value} orders</p>
                                 </div>
                               );
@@ -407,10 +399,10 @@ export default function Analytics() {
                   </div>
                   <div className="flex-1 space-y-4">
                     {/* Cash */}
-                    <div className="p-3 rounded-xl bg-surface-elevated/50 border border-border/30">
+                    <div className="p-3 rounded-xl bg-surface-muted border border-border/30">
                       <div className="flex items-center gap-2 mb-1.5">
                         <Banknote className="w-4 h-4 text-primary" />
-                        <span className="text-sm font-semibold text-text-primary">Cash</span>
+                        <span className="text-sm font-semibold text-text-primary">Counter</span>
                       </div>
                       <div className="flex justify-between text-xs text-text-muted">
                         <span>{paymentOverview.cash?.count || 0} orders</span>
@@ -424,9 +416,9 @@ export default function Analytics() {
                       </div>
                     </div>
                     {/* Online */}
-                    <div className="p-3 rounded-xl bg-surface-elevated/50 border border-border/30">
+                    <div className="p-3 rounded-xl bg-surface-muted border border-border/30">
                       <div className="flex items-center gap-2 mb-1.5">
-                        <CreditCard className="w-4 h-4 text-blue-400" />
+                        <CreditCard className="w-4 h-4 text-info" />
                         <span className="text-sm font-semibold text-text-primary">Online</span>
                       </div>
                       <div className="flex justify-between text-xs text-text-muted">
@@ -526,7 +518,7 @@ export default function Analytics() {
                                 style={{ width: `${(t.revenue / maxRev) * 100}%` }}
                               />
                             </div>
-                            <span className="text-xs font-semibold text-emerald-400 flex-shrink-0">{formatCurrency(t.revenue)}</span>
+                            <span className="text-xs font-semibold text-success flex-shrink-0">{formatCurrency(t.revenue)}</span>
                           </div>
                         </div>
                       </div>
@@ -564,14 +556,14 @@ export default function Analytics() {
                   </thead>
                   <tbody className="divide-y divide-border/30">
                     {recentOrders.map((o, i) => (
-                      <tr key={i} className="hover:bg-surface-elevated/30 transition-colors">
+                      <tr key={i} className="hover:bg-surface-muted transition-colors">
                         <td className="py-3 font-medium text-text-primary">{o.id}</td>
                         <td className="py-3 text-text-secondary">{o.table}</td>
                         <td className="py-3 font-medium text-primary">{formatCurrency(o.amount)}</td>
                         <td className="py-3">
                           <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-surface-elevated text-text-secondary border border-border">
                             {o.paymentMethod === 'online' ? <CreditCard className="w-3 h-3" /> : <Banknote className="w-3 h-3" />}
-                            {o.paymentMethod === 'online' ? 'Online' : 'Cash'}
+                            {o.paymentMethod === 'online' ? 'Online' : 'Counter'}
                           </span>
                         </td>
                         <td className="py-3">

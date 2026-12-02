@@ -14,6 +14,7 @@ import {
   getCategoryById,
   updateCategory,
   updateCategoryStatus,
+  loadDefaultCategories,
 } from "../controllers/categoryController.js";
 
 import {
@@ -32,6 +33,7 @@ import {
   updateTableStatus,
   regenerateQR,
   regenerateAllQR,
+  releaseTable,
 } from "../controllers/tableController.js";
 
 import upload from "../middleware/uploadMiddleware.js";
@@ -67,6 +69,10 @@ router.patch("/chefs/:id/status", updateChefStatus);
 // ==============================
 
 router.post("/categories", enforcePlanLimit("categories"), createCategory);
+
+// Seeding defaults is idempotent and only fills in the starter set, so it is
+// not gated by the category plan limit.
+router.post("/categories/seed-defaults", loadDefaultCategories);
 
 router.get("/categories", getAllCategories);
 
@@ -152,6 +158,7 @@ router.get("/tables/:id", getTableById);
 router.put("/tables/:id", updateTable);
 
 router.patch("/tables/:id/status", updateTableStatus);
+router.patch("/tables/:id/free", releaseTable);
 router.post("/tables/:id/regenerate-qr", regenerateQR);
 router.post("/tables/regenerate-all-qr", regenerateAllQR);
 

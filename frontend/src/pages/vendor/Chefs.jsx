@@ -113,12 +113,12 @@ export default function Chefs() {
             disabled={isAtLimit('chefs') || isRestricted}>
             <Plus className="w-4 h-4" /> Add Chef
           </Button>
-          {isAtLimit('chefs') && <span className="text-[10px] text-red-400 font-medium">Chef limit reached ({getUsage('chefs').current}/{getUsage('chefs').limit})</span>}
+          {isAtLimit('chefs') && <span className="text-[10px] text-danger font-medium">Chef limit reached ({getUsage('chefs').current}/{getUsage('chefs').limit})</span>}
         </div>
       </div>
 
       {fetchError && (
-        <div className="rounded-xl border border-red-500/20 bg-red-500/10 p-4 text-red-400 text-sm">
+        <div className="rounded-xl border border-danger/20 bg-danger-soft p-4 text-danger text-sm">
           {fetchError}
         </div>
       )}
@@ -126,7 +126,7 @@ export default function Chefs() {
       <Card className="border-border/50">
         <div className="overflow-x-auto">
           <table className="w-full text-sm text-left">
-            <thead className="text-xs text-text-secondary bg-surface-elevated/30 uppercase border-b border-border/50">
+            <thead className="text-xs text-text-secondary bg-surface-muted uppercase border-b border-border/50">
               <tr>
                 <th className="px-6 py-4 font-medium">Name</th>
                 <th className="px-6 py-4 font-medium">Email</th>
@@ -181,7 +181,7 @@ export default function Chefs() {
 
       <Modal isOpen={isModalOpen} onClose={() => setIsModalOpen(false)} title={editingChef ? 'Edit Chef' : 'Add Chef'}>
         <form onSubmit={handleSubmit} className="space-y-4">
-          {error && <div className="p-3 bg-red-500/10 border border-red-500/20 rounded-lg text-red-500 text-sm">{error}</div>}
+          {error && <div className="p-3 bg-danger-soft border border-danger/20 rounded-lg text-danger text-sm">{error}</div>}
           <div className="space-y-1.5">
             <label className="text-sm font-medium text-text-primary">Name</label>
             <Input required value={formData.name} onChange={e => setFormData({...formData, name: e.target.value})} placeholder="Chef Name" />

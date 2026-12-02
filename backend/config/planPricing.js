@@ -8,7 +8,8 @@ const PLAN_PRICING = {
 
 // null = unlimited
 const PLAN_LIMITS = {
-  free:    { menuItems: 5,   categories: 3,   chefs: 1,   tables: 5,   analyticsDays: 7,   qrOrdering: false, onlinePayments: false },
+  // Free plan must fit the six default categories seeded on signup, with room to add more.
+  free:    { menuItems: 5,   categories: 10,  chefs: 1,   tables: 5,   analyticsDays: 7,   qrOrdering: false, onlinePayments: false },
   basic:   { menuItems: 25,  categories: 8,   chefs: 2,   tables: 10,  analyticsDays: 7,   qrOrdering: true,  onlinePayments: true },
   pro:     { menuItems: 100, categories: 25,  chefs: 10,  tables: 50,  analyticsDays: 90,  qrOrdering: true,  onlinePayments: true },
   premium: { menuItems: null, categories: null, chefs: null, tables: null, analyticsDays: 365, qrOrdering: true, onlinePayments: true },

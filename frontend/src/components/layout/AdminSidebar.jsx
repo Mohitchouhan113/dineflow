@@ -1,7 +1,7 @@
 import React from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { LayoutDashboard, Store, CreditCard, TrendingUp, LogOut, ChevronRight, Shield } from 'lucide-react';
+import { LayoutDashboard, Store, CreditCard, TrendingUp, LogOut, Shield, ChevronsLeft, ChevronsRight } from 'lucide-react';
 import { cn } from '../../utils/cn';
 import socket from '../../socket/socket';
 
@@ -12,7 +12,7 @@ const navItems = [
   { icon: TrendingUp, label: 'Analytics', path: '/admin/analytics' },
 ];
 
-export default function AdminSidebar({ isOpen, setIsOpen }) {
+export default function AdminSidebar({ isOpen, setIsOpen, collapsed = false, onToggleCollapse }) {
   const navigate = useNavigate();
 
   const handleLogout = () => {
@@ -30,66 +30,84 @@ export default function AdminSidebar({ isOpen, setIsOpen }) {
       <AnimatePresence>
         {isOpen && (
           <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-            className="fixed inset-0 bg-black/80 backdrop-blur-sm z-40 lg:hidden" onClick={() => setIsOpen(false)} />
+            className="fixed inset-0 z-40 bg-gray-900/30 backdrop-blur-sm lg:hidden" onClick={() => setIsOpen(false)} />
         )}
       </AnimatePresence>
+
       <aside className={cn(
-        "fixed top-0 left-0 z-50 h-full w-[280px] bg-surface-higher/95 backdrop-blur-xl border-r border-border/40 flex flex-col shadow-2xl lg:shadow-none",
-        "transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)]",
-        !isOpen && "-translate-x-full", isOpen && "translate-x-0", "lg:!translate-x-0"
+        "fixed inset-y-0 left-0 z-50 flex w-[264px] flex-col border-r border-border bg-surface transition-[width,transform] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)]",
+        !isOpen && "-translate-x-full", isOpen && "translate-x-0", "lg:translate-x-0",
+        collapsed ? "lg:w-[84px]" : "lg:w-[264px]"
       )}>
-        <div className="flex h-24 items-center px-6 border-b border-border/30 relative overflow-hidden">
-          <div className="absolute top-0 right-0 w-32 h-32 bg-primary/10 rounded-full blur-3xl -translate-y-1/2 translate-x-1/4 pointer-events-none" />
-          <div className="flex items-center gap-3 relative z-10">
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-primary to-primary-hover flex items-center justify-center shadow-[0_0_15px_rgba(245,158,11,0.2)] border border-primary/20">
-              <Shield className="w-5 h-5 text-background" />
+        <div className={cn("flex h-16 shrink-0 items-center border-b border-border", collapsed ? "lg:justify-center lg:px-0 px-5" : "px-5")}>
+          <div className="flex items-center gap-2.5 overflow-hidden">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary shadow-primary-soft">
+              <Shield className="h-[18px] w-[18px] text-white" strokeWidth={2.4} />
             </div>
-            <div>
-              <span className="text-2xl font-bold tracking-tight text-text-primary">DineFlow</span>
-              <span className="text-[10px] uppercase tracking-[0.2em] font-bold text-primary block mt-0.5">Admin</span>
+            <div className={cn("min-w-0 leading-tight", collapsed && "lg:hidden")}>
+              <span className="block truncate text-[17px] font-extrabold tracking-tight text-text-primary">DineFlow</span>
+              <span className="block truncate text-[11px] font-medium text-text-secondary">Platform Console</span>
             </div>
           </div>
         </div>
-        <nav className="flex-1 overflow-y-auto py-8 px-4 space-y-1.5 custom-scrollbar">
-          {navItems.map((item) => (
-            <NavLink key={item.path} to={item.path} onClick={() => setIsOpen(false)}
-              className={({ isActive }) => cn(
-                "relative flex items-center gap-3 px-4 py-3.5 rounded-xl text-sm font-medium transition-all duration-300 group",
-                isActive ? "text-primary" : "text-text-secondary hover:text-text-primary"
-              )}>
-              {({ isActive }) => (
-                <>
-                  {isActive ? (
-                    <motion.div layoutId="admin-sidebar-active" className="absolute inset-0 bg-surface-elevated/80 rounded-xl border border-primary/10 shadow-[inset_0_1px_0_rgba(255,255,255,0.05)]"
-                      transition={{ type: "spring", stiffness: 400, damping: 30 }}>
-                      <div className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-6 bg-primary rounded-r-full shadow-[0_0_10px_rgba(245,158,11,0.5)]" />
-                    </motion.div>
-                  ) : (
-                    <div className="absolute inset-0 bg-surface-elevated/0 group-hover:bg-surface-elevated/40 rounded-xl transition-colors duration-300" />
-                  )}
-                  <item.icon className={cn("w-5 h-5 z-10 transition-transform duration-300", isActive ? "scale-110" : "group-hover:translate-x-1")} />
-                  <span className="z-10">{item.label}</span>
-                  {isActive && <ChevronRight className="w-4 h-4 ml-auto z-10 opacity-50" />}
-                </>
-              )}
-            </NavLink>
-          ))}
+
+        <nav className="flex-1 overflow-y-auto px-3 py-4">
+          <p className={cn("section-label mb-2 px-3", collapsed && "lg:hidden")}>Administration</p>
+          <div className="space-y-1">
+            {navItems.map((item) => (
+              <NavLink key={item.path} to={item.path} onClick={() => setIsOpen(false)}
+                title={collapsed ? item.label : undefined}
+                className={({ isActive }) => cn(
+                  "group relative flex items-center gap-3 rounded-lg px-3 py-2.5 text-[13.5px] font-medium transition-colors",
+                  collapsed && "lg:justify-center lg:px-0",
+                  isActive ? "bg-primary-soft text-primary" : "text-text-secondary hover:bg-surface-muted hover:text-text-primary"
+                )}>
+                {({ isActive }) => (
+                  <>
+                    <span className={cn(
+                      "absolute left-0 top-1/2 h-5 w-[3px] -translate-y-1/2 rounded-r-full bg-primary transition-opacity",
+                      isActive ? "opacity-100" : "opacity-0"
+                    )} />
+                    <item.icon className={cn("h-[18px] w-[18px] shrink-0", isActive ? "text-primary" : "text-text-muted group-hover:text-text-secondary")} strokeWidth={2} />
+                    <span className={cn("truncate", collapsed && "lg:hidden")}>{item.label}</span>
+                  </>
+                )}
+              </NavLink>
+            ))}
+          </div>
         </nav>
-        <div className="p-5 border-t border-border/30 bg-background/20 backdrop-blur-md">
-          <div className="flex items-center gap-4 p-4 rounded-2xl bg-surface-elevated/50 border border-border/40">
-            <div className="w-12 h-12 rounded-full bg-gradient-to-tr from-red-500/20 to-red-400/10 flex items-center justify-center flex-shrink-0 border border-red-500/20">
-              <Shield className="w-5 h-5 text-red-400" />
+
+        <div className="shrink-0 border-t border-border p-3">
+          <div className={cn(
+            "flex items-center gap-3 rounded-xl border border-border bg-surface-muted p-2.5",
+            collapsed && "lg:justify-center lg:border-0 lg:bg-transparent lg:p-0"
+          )}>
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary-soft">
+              <Shield className="h-4 w-4 text-primary" />
             </div>
-            <div className="flex-1 min-w-0">
-              <p className="text-sm font-bold text-text-primary truncate">{user?.name || 'Super Admin'}</p>
-              <div className="flex items-center gap-1.5 mt-0.5 text-xs text-text-secondary">
-                <span className="text-red-400 font-medium">Super Admin</span>
-              </div>
+            <div className={cn("min-w-0 flex-1", collapsed && "lg:hidden")}>
+              <p className="truncate text-[13px] font-semibold text-text-primary">{user?.name || 'Super Admin'}</p>
+              <p className="mt-0.5 truncate text-[11.5px] font-medium text-text-secondary">Super Admin</p>
             </div>
           </div>
-          <button onClick={handleLogout} className="w-full mt-3 flex items-center justify-center gap-2 py-3 rounded-xl text-sm font-medium text-text-muted hover:text-primary hover:bg-primary/5 transition-colors group">
-            <LogOut className="w-4 h-4 group-hover:-translate-x-1 transition-transform" /> Sign Out
-          </button>
+
+          <div className={cn("mt-2 flex items-center gap-1", collapsed && "lg:flex-col")}>
+            <button onClick={handleLogout}
+              className={cn(
+                "flex flex-1 items-center justify-center gap-2 rounded-lg py-2 text-[13px] font-medium text-text-secondary transition-colors hover:bg-danger-soft hover:text-danger",
+                collapsed && "lg:flex-none lg:w-full"
+              )}>
+              <LogOut className="h-4 w-4" />
+              <span className={cn(collapsed && "lg:hidden")}>Sign Out</span>
+            </button>
+            <button
+              onClick={onToggleCollapse}
+              className="hidden h-8 w-8 items-center justify-center rounded-lg text-text-muted transition-colors hover:bg-surface-muted hover:text-text-primary lg:flex"
+              title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            >
+              {collapsed ? <ChevronsRight className="h-4 w-4" /> : <ChevronsLeft className="h-4 w-4" />}
+            </button>
+          </div>
         </div>
       </aside>
     </>

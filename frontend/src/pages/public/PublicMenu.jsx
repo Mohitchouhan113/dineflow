@@ -24,7 +24,11 @@ import {
   CreditCard,
   Banknote,
   ChevronRight,
+  Check,
+  UtensilsCrossed,
+  ArrowLeft,
 } from "lucide-react";
+import VendorPreviewBar from "../../components/layout/VendorPreviewBar";
 
 import {
   getPublicMenu,
@@ -39,7 +43,6 @@ export default function PublicMenu() {
   const { vendorId, tableId } = useParams();
   const navigate = useNavigate();
   const location = useLocation();
-  const isVendorPreview = location.state?.fromVendor === true;
 
   const [isLoading, setIsLoading] =
     useState(true);
@@ -82,6 +85,9 @@ export default function PublicMenu() {
 
   const [isCheckingOut, setIsCheckingOut] =
     useState(false);
+
+  const [checkoutError, setCheckoutError] =
+    useState("");
 
   const categoryRefs = useRef({});
 
@@ -331,6 +337,7 @@ export default function PublicMenu() {
 
       try {
         setIsCheckingOut(true);
+        setCheckoutError("");
 
         const items =
           Object.values(
@@ -347,6 +354,20 @@ export default function PublicMenu() {
             })
           );
 
+        // Only real database ids can be ordered. A stale cart (or placeholder
+        // item) would otherwise fail server-side with "Invalid menu item ID".
+        const isValidItemId = (id) =>
+          /^[a-f\d]{24}$/i.test(String(id || ""));
+
+        if (items.some((line) => !isValidItemId(line.menuItemId))) {
+          setCart({});
+          setCheckoutError(
+            "Your cart is out of date. Please add the items again."
+          );
+          setIsCheckingOut(false);
+          return;
+        }
+
         // ========================
         // CREATE INTERNAL ORDER
         // ========================
@@ -355,7 +376,10 @@ export default function PublicMenu() {
             vendorId,
             tableId,
             items,
-            paymentMethod,
+            paymentMethod:
+              paymentMethod === "counter"
+                ? "counter"
+                : "online",
             customerNote:
               customerNote.trim(),
           });
@@ -369,7 +393,7 @@ export default function PublicMenu() {
         // ========================
         if (
           paymentMethod ===
-          "cash"
+          "counter"
         ) {
           setCart({});
 
@@ -385,7 +409,7 @@ export default function PublicMenu() {
                   "pending",
 
                 method:
-                  "Cash",
+                  "Pay at Counter",
               },
             }
           );
@@ -447,7 +471,7 @@ export default function PublicMenu() {
 
           theme: {
             color:
-              "#F59E0B",
+              "#5B4CE6",
           },
 
           handler:
@@ -557,7 +581,7 @@ export default function PublicMenu() {
   // THEME
   // ==============================
   const theme =
-    "bg-[#FDFBF7] text-[#2C2825] font-sans selection:bg-amber-200 selection:text-amber-900";
+    "bg-[#FFFFFF] text-[#374151] font-sans selection:bg-[#E7E3FF] selection:text-primary";
 
   // ==============================
   // LOADING
@@ -567,9 +591,9 @@ export default function PublicMenu() {
       <div
         className={`min-h-screen ${theme} flex flex-col items-center justify-center`}
       >
-        <div className="w-12 h-12 rounded-full border-4 border-amber-200 border-t-amber-600 animate-spin mb-4" />
+        <div className="w-12 h-12 rounded-full border-4 border-primary/20 border-t-primary animate-spin mb-4" />
 
-        <p className="text-[#5C5549] font-medium">
+        <p className="text-[#374151] font-medium">
           Preparing your
           menu...
         </p>
@@ -585,7 +609,7 @@ export default function PublicMenu() {
       <div
         className={`min-h-screen ${theme} flex flex-col items-center justify-center p-6 text-center`}
       >
-        <div className="w-16 h-16 bg-red-100 text-red-500 rounded-full flex items-center justify-center mb-4">
+        <div className="w-16 h-16 bg-red-100 text-danger rounded-full flex items-center justify-center mb-4">
           <X className="w-8 h-8" />
         </div>
 
@@ -593,7 +617,7 @@ export default function PublicMenu() {
           Oops!
         </h2>
 
-        <p className="text-[#5C5549] max-w-md">
+        <p className="text-[#374151] max-w-md">
           {error}
         </p>
       </div>
@@ -604,37 +628,30 @@ export default function PublicMenu() {
     <div
       className={`min-h-screen ${theme} pb-32`}
     >
+      <VendorPreviewBar />
+
+      <div className="sticky top-0 z-40">
       {/* ============================= */}
       {/* HEADER */}
       {/* ============================= */}
-      <header className="bg-white/90 backdrop-blur-md sticky top-0 z-40 border-b border-[#EAE5D9] shadow-sm">
+      <header className="bg-white/90 backdrop-blur-md border-b border-[#E8ECF4] shadow-sm">
         <div className="px-5 sm:px-6 pt-6 pb-4 max-w-5xl mx-auto">
-          {isVendorPreview && (
-            <button
-              type="button"
-              onClick={() => navigate("/vendor/dashboard")}
-              className="mb-3 inline-flex items-center gap-1.5 text-sm font-medium text-[#5C5549] hover:text-amber-700 transition-colors"
-            >
-              <span className="text-lg leading-none">&larr;</span>
-              Back to Dashboard
-            </button>
-          )}
           <div className="flex justify-between items-start mb-4 gap-4">
             <div>
-              <h1 className="text-2xl sm:text-3xl font-bold text-[#1A1816] tracking-tight">
+              <h1 className="text-2xl sm:text-3xl font-bold text-[#111827] tracking-tight">
                 {restaurant?.name ||
                   "Restaurant"}
               </h1>
 
-              <p className="text-sm font-medium text-amber-600 flex items-center gap-1.5 mt-1">
+              <p className="text-sm font-medium text-primary flex items-center gap-1.5 mt-1">
                 Table{" "}
                 {
                   table?.tableNumber
                 }
 
-                <span className="w-1 h-1 rounded-full bg-amber-600/50" />
+                <span className="w-1 h-1 rounded-full bg-primary/50" />
 
-                <span className="text-[#8C8477]">
+                <span className="text-[#6B7280]">
                   Scan. Order.
                   Enjoy.
                 </span>
@@ -650,7 +667,7 @@ export default function PublicMenu() {
                   restaurant.name ||
                   "Restaurant logo"
                 }
-                className="w-12 h-12 rounded-full border border-[#EAE5D9] object-cover shadow-sm"
+                className="w-12 h-12 rounded-full border border-[#E8ECF4] object-cover shadow-sm"
               />
             )}
           </div>
@@ -658,14 +675,14 @@ export default function PublicMenu() {
           {/* Restaurant Closed Banner */}
           {restaurant?.isOpen === false && (
             <div className="mx-4 mb-4 p-4 rounded-xl bg-red-50 border border-red-200 text-center">
-              <p className="text-red-600 font-semibold text-sm">🍽️ Restaurant is currently closed</p>
-              <p className="text-red-400 text-xs mt-1">Ordering is temporarily unavailable. Please try again later.</p>
+              <p className="text-danger font-semibold text-sm">🍽️ Restaurant is currently closed</p>
+              <p className="text-danger text-xs mt-1">Ordering is temporarily unavailable. Please try again later.</p>
             </div>
           )}
 
           {/* SEARCH */}
           <div className="relative">
-            <Search className="w-4 h-4 absolute left-4 top-1/2 -translate-y-1/2 text-[#8C8477]" />
+            <Search className="w-4 h-4 absolute left-4 top-1/2 -translate-y-1/2 text-[#6B7280]" />
 
             <input
               type="text"
@@ -678,20 +695,21 @@ export default function PublicMenu() {
                   e.target.value
                 )
               }
-              className="w-full bg-[#F5F2EA] border border-[#EAE5D9] rounded-2xl py-3 pl-11 pr-4 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500/50 focus:border-amber-500 transition-shadow placeholder:text-[#8C8477]"
+              className="w-full bg-[#F7F8FA] border border-[#E8ECF4] rounded-2xl py-3 pl-11 pr-4 text-sm focus:outline-none focus:ring-2 focus:ring-primary/40 focus:border-primary transition-shadow placeholder:text-[#6B7280]"
             />
           </div>
         </div>
 
-        {/* CATEGORY NAV */}
+        {/* CATEGORY NAV — hidden while the restaurant has no live dishes */}
+        {menuItems.length > 0 && categories.length > 0 && (
         <div className="max-w-5xl mx-auto px-5 sm:px-6 pb-4 overflow-x-auto no-scrollbar flex gap-2">
           <button
             type="button"
             onClick={() => setActiveCategory("all")}
             className={`whitespace-nowrap px-4 py-2 rounded-xl text-sm font-semibold transition-all ${
               activeCategory === "all"
-                ? "bg-[#2C2825] text-white shadow-md"
-                : "bg-[#F5F2EA] text-[#5C5549] hover:bg-[#EAE5D9]"
+                ? "bg-primary text-white shadow-primary-soft"
+                : "bg-[#F7F8FA] text-[#374151] hover:bg-[#E8ECF4]"
             }`}
           >
             All
@@ -711,8 +729,8 @@ export default function PublicMenu() {
                 className={`whitespace-nowrap px-4 py-2 rounded-xl text-sm font-semibold transition-all ${
                   activeCategory ===
                   category._id
-                    ? "bg-[#2C2825] text-white shadow-md"
-                    : "bg-[#F5F2EA] text-[#5C5549] hover:bg-[#EAE5D9]"
+                    ? "bg-[#374151] text-white shadow-md"
+                    : "bg-[#F7F8FA] text-[#374151] hover:bg-[#E8ECF4]"
                 }`}
               >
                 {category.name}
@@ -720,28 +738,41 @@ export default function PublicMenu() {
             )
           )}
         </div>
+        )}
       </header>
+      </div>
 
       {/* ============================= */}
       {/* MENU */}
       {/* ============================= */}
       <main className="max-w-5xl mx-auto px-5 sm:px-6 pt-7 space-y-10">
-        {categories.length ===
-        0 ? (
-          <div className="py-20 text-center">
-            <h3 className="text-lg font-bold mb-2">
-              Menu unavailable
-            </h3>
+        {categories.length === 0 || menuItems.length === 0 ? (
+          <div className="px-6 py-16 text-center">
+            <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-primary-soft">
+              <UtensilsCrossed className="h-6 w-6 text-primary" />
+            </div>
 
-            <p className="text-[#8C8477]">
-              No categories are
-              available right now.
-            </p>
+            {restaurant?.subscriptionStatus === 'restricted' ? (
+              <p className="text-[#6B7280] font-medium">
+                Online ordering is temporarily unavailable.
+              </p>
+            ) : (
+              <>
+                <h3 className="text-lg font-bold text-[#111827]">
+                  Menu is being updated by the restaurant
+                </h3>
+
+                <p className="mx-auto mt-2 max-w-sm text-sm leading-relaxed text-[#6B7280]">
+                  No dishes are live for this table right now. Please check back in a
+                  moment or ask your server.
+                </p>
+              </>
+            )}
           </div>
         ) : (
           restaurant?.subscriptionStatus === 'restricted' ? (
             <div className="py-20 text-center">
-              <p className="text-[#8C8477] font-medium">
+              <p className="text-[#6B7280] font-medium">
                 Online ordering is temporarily unavailable.
               </p>
             </div>
@@ -822,7 +853,7 @@ export default function PublicMenu() {
                       }
                     </h2>
 
-                    <span className="text-sm font-normal text-[#8C8477] bg-[#F5F2EA] px-2 py-0.5 rounded-full">
+                    <span className="text-sm font-normal text-[#6B7280] bg-[#F7F8FA] px-2 py-0.5 rounded-full">
                       {
                         items.length
                       }
@@ -866,7 +897,7 @@ export default function PublicMenu() {
                                 index *
                                 0.04,
                             }}
-                            className="bg-white rounded-2xl p-4 shadow-sm border border-[#EAE5D9] flex gap-4"
+                            className="bg-white rounded-2xl p-4 shadow-sm border border-[#E8ECF4] flex gap-4"
                           >
                             {/* CONTENT */}
                             <div className="flex-1 flex flex-col min-w-0">
@@ -888,20 +919,20 @@ export default function PublicMenu() {
                                   />
                                 </div>
 
-                                <h3 className="font-bold text-[#1A1816] truncate">
+                                <h3 className="font-bold text-[#111827] truncate">
                                   {
                                     item.name
                                   }
                                 </h3>
                               </div>
 
-                              <p className="text-sm text-[#5C5549] mb-3 line-clamp-2 leading-snug">
+                              <p className="text-sm text-[#374151] mb-3 line-clamp-2 leading-snug">
                                 {item.description ||
                                   "Freshly prepared for you."}
                               </p>
 
                               <div className="mt-auto flex items-center justify-between gap-3">
-                                <span className="font-bold text-amber-700 text-lg">
+                                <span className="font-bold text-primary text-lg">
                                   ₹
                                   {
                                     item.price
@@ -910,12 +941,12 @@ export default function PublicMenu() {
 
                                 {item.isAvailable ===
                                 false ? (
-                                  <span className="text-xs font-medium bg-[#F5F2EA] text-[#8C8477] px-3 py-2 rounded-lg">
+                                  <span className="text-xs font-medium bg-[#F7F8FA] text-[#6B7280] px-3 py-2 rounded-lg">
                                     Unavailable
                                   </span>
                                 ) : qty >
                                   0 ? (
-                                  <div className="flex items-center bg-[#F5F2EA] rounded-xl p-1 border border-[#EAE5D9]">
+                                  <div className="flex items-center bg-[#F7F8FA] rounded-xl p-1 border border-[#E8ECF4]">
                                     <button
                                       type="button"
                                       aria-label={`Remove one ${item.name}`}
@@ -925,12 +956,12 @@ export default function PublicMenu() {
                                           -1
                                         )
                                       }
-                                      className="w-8 h-8 rounded-lg flex items-center justify-center bg-white text-[#5C5549] shadow-sm hover:text-[#1A1816] transition-colors"
+                                      className="w-8 h-8 rounded-lg flex items-center justify-center bg-white text-[#374151] shadow-sm hover:text-[#111827] transition-colors"
                                     >
                                       <Minus className="w-4 h-4" />
                                     </button>
 
-                                    <span className="w-8 text-center font-bold text-[#1A1816]">
+                                    <span className="w-8 text-center font-bold text-[#111827]">
                                       {
                                         qty
                                       }
@@ -945,7 +976,7 @@ export default function PublicMenu() {
                                           1
                                         )
                                       }
-                                      className="w-8 h-8 rounded-lg flex items-center justify-center bg-amber-600 text-white shadow-sm hover:bg-amber-700 transition-colors"
+                                      className="w-8 h-8 rounded-lg flex items-center justify-center bg-primary text-white shadow-sm hover:bg-primary-hover transition-colors"
                                     >
                                       <Plus className="w-4 h-4" />
                                     </button>
@@ -959,7 +990,7 @@ export default function PublicMenu() {
                                         1
                                       )
                                     }
-                                    className="px-5 py-2 bg-amber-100 hover:bg-amber-200 text-amber-800 font-bold text-sm rounded-xl transition-colors shadow-sm"
+                                    className="px-5 py-2 bg-primary-soft hover:bg-[#E7E3FF] text-primary font-bold text-sm rounded-xl transition-colors shadow-sm"
                                   >
                                     Add
                                   </button>
@@ -968,7 +999,7 @@ export default function PublicMenu() {
                             </div>
 
                             {/* IMAGE */}
-                            <div className="w-28 h-28 rounded-xl overflow-hidden shrink-0 shadow-sm bg-[#F5F2EA]">
+                            <div className="w-28 h-28 rounded-xl overflow-hidden shrink-0 shadow-sm bg-[#F7F8FA]">
                               <img
                                 src={getFoodImage(item)}
                                 alt={item.name}
@@ -992,22 +1023,6 @@ export default function PublicMenu() {
           )
         )}
 
-        {categories.length >
-          0 &&
-          menuItems.length ===
-            0 && (
-            <div className="py-20 text-center">
-              <h3 className="font-bold text-lg mb-2">
-                No dishes
-                available
-              </h3>
-
-              <p className="text-[#8C8477]">
-                Please check
-                again later.
-              </p>
-            </div>
-          )}
       </main>
 
       {/* ============================= */}
@@ -1038,10 +1053,10 @@ export default function PublicMenu() {
                     true
                   )
                 }
-                className="w-full bg-[#1A1816] text-white p-4 rounded-2xl shadow-2xl flex items-center justify-between hover:bg-black transition-colors"
+                className="w-full bg-primary text-white p-4 rounded-xl shadow-primary-soft flex items-center justify-between hover:bg-primary-hover transition-colors"
               >
                 <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 bg-white/10 rounded-xl flex items-center justify-center">
+                  <div className="w-10 h-10 bg-white/15 rounded-lg flex items-center justify-center">
                     <ShoppingBag className="w-5 h-5" />
                   </div>
 
@@ -1090,7 +1105,7 @@ export default function PublicMenu() {
               exit={{
                 opacity: 0,
               }}
-              className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50"
+              className="fixed inset-0 bg-gray-900/30 backdrop-blur-sm z-50"
               onClick={() =>
                 !isCheckingOut &&
                 setIsCartOpen(
@@ -1118,12 +1133,22 @@ export default function PublicMenu() {
             >
               {/* HANDLE */}
               <div className="flex justify-center pt-3 pb-2">
-                <div className="w-12 h-1.5 bg-[#EAE5D9] rounded-full" />
+                <div className="w-12 h-1.5 bg-[#E8ECF4] rounded-full" />
               </div>
 
               {/* TITLE */}
-              <div className="px-6 pb-4 flex justify-between items-center border-b border-[#EAE5D9]">
-                <h2 className="text-2xl font-bold text-[#1A1816]">
+              <div className="px-6 pb-4 flex justify-between items-center gap-3 border-b border-[#E8ECF4]">
+                <button
+                  type="button"
+                  disabled={isCheckingOut}
+                  onClick={() => setIsCartOpen(false)}
+                  className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#374151] transition-colors hover:text-primary"
+                >
+                  <ArrowLeft className="h-4 w-4" />
+                  Back to Menu
+                </button>
+
+                <h2 className="hidden text-2xl font-bold text-[#111827] sm:block">
                   Your Cart
                 </h2>
 
@@ -1137,7 +1162,7 @@ export default function PublicMenu() {
                       false
                     )
                   }
-                  className="p-2 bg-[#F5F2EA] rounded-full text-[#5C5549] disabled:opacity-50"
+                  className="p-2 bg-[#F7F8FA] rounded-full text-[#374151] disabled:opacity-50"
                 >
                   <X className="w-5 h-5" />
                 </button>
@@ -1149,7 +1174,7 @@ export default function PublicMenu() {
                   cart
                 ).length ===
                 0 ? (
-                  <div className="text-center py-10 text-[#8C8477]">
+                  <div className="text-center py-10 text-[#6B7280]">
                     <ShoppingBag className="w-12 h-12 mx-auto mb-3 opacity-20" />
 
                     <p className="font-medium">
@@ -1174,7 +1199,7 @@ export default function PublicMenu() {
                             }
                             className="flex gap-4"
                           >
-                            <div className="w-16 h-16 rounded-xl bg-[#F5F2EA] overflow-hidden shrink-0 flex items-center justify-center border border-[#EAE5D9]">
+                            <div className="w-16 h-16 rounded-xl bg-[#F7F8FA] overflow-hidden shrink-0 flex items-center justify-center border border-[#E8ECF4]">
                               <img
                                 src={getFoodImage(item)}
                                 alt={item.name}
@@ -1187,20 +1212,20 @@ export default function PublicMenu() {
                             </div>
 
                             <div className="flex-1">
-                              <h4 className="font-bold text-[#1A1816] mb-1">
+                              <h4 className="font-bold text-[#111827] mb-1">
                                 {
                                   item.name
                                 }
                               </h4>
 
-                              <div className="font-medium text-amber-700 text-sm mb-2">
+                              <div className="font-medium text-primary text-sm mb-2">
                                 ₹
                                 {
                                   item.price
                                 }
                               </div>
 
-                              <div className="flex items-center bg-[#F5F2EA] rounded-lg p-1 w-max border border-[#EAE5D9]">
+                              <div className="flex items-center bg-[#F7F8FA] rounded-lg p-1 w-max border border-[#E8ECF4]">
                                 <button
                                   type="button"
                                   onClick={() =>
@@ -1209,12 +1234,12 @@ export default function PublicMenu() {
                                       -1
                                     )
                                   }
-                                  className="w-7 h-7 rounded flex items-center justify-center bg-white text-[#5C5549] shadow-sm"
+                                  className="w-7 h-7 rounded flex items-center justify-center bg-white text-[#374151] shadow-sm"
                                 >
                                   <Minus className="w-3.5 h-3.5" />
                                 </button>
 
-                                <span className="w-8 text-center font-bold text-[#1A1816] text-sm">
+                                <span className="w-8 text-center font-bold text-[#111827] text-sm">
                                   {
                                     quantity
                                   }
@@ -1228,14 +1253,14 @@ export default function PublicMenu() {
                                       1
                                     )
                                   }
-                                  className="w-7 h-7 rounded flex items-center justify-center bg-amber-600 text-white shadow-sm"
+                                  className="w-7 h-7 rounded flex items-center justify-center bg-primary text-white shadow-sm"
                                 >
                                   <Plus className="w-3.5 h-3.5" />
                                 </button>
                               </div>
                             </div>
 
-                            <div className="font-bold text-[#1A1816]">
+                            <div className="font-bold text-[#111827]">
                               ₹
                               {(
                                 Number(
@@ -1253,9 +1278,9 @@ export default function PublicMenu() {
                     </div>
 
                     {/* NOTE / PAYMENT */}
-                    <div className="border-t border-[#EAE5D9] pt-6 space-y-5">
+                    <div className="border-t border-[#E8ECF4] pt-6 space-y-5">
                       <div>
-                        <label className="text-sm font-bold text-[#1A1816] mb-2 block">
+                        <label className="text-sm font-bold text-[#111827] mb-2 block">
                           Add a note
                           for the
                           kitchen
@@ -1274,59 +1299,80 @@ export default function PublicMenu() {
                             )
                           }
                           placeholder="E.g. Less spicy, extra sauce..."
-                          className="w-full bg-[#F5F2EA] border border-[#EAE5D9] rounded-xl p-3 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500/50 resize-none h-20"
+                          className="w-full bg-[#F7F8FA] border border-[#E8ECF4] rounded-xl p-3 text-sm focus:outline-none focus:ring-2 focus:ring-primary/40 resize-none h-20"
                         />
                       </div>
 
                       <div>
-                        <label className="text-sm font-bold text-[#1A1816] mb-3 block">
+                        <label className="text-sm font-bold text-[#111827] mb-3 block">
                           Payment
                           Method
                         </label>
 
-                        <div className="grid grid-cols-2 gap-3">
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setPaymentMethod(
-                                "online"
-                              )
-                            }
-                            className={`flex flex-col items-center justify-center p-4 rounded-xl border-2 transition-all ${
-                              paymentMethod ===
-                              "online"
-                                ? "border-amber-600 bg-amber-50 text-amber-900"
-                                : "border-[#EAE5D9] bg-white text-[#5C5549]"
-                            }`}
-                          >
-                            <CreditCard className="w-6 h-6 mb-2" />
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                          {[
+                            {
+                              id: "online",
+                              icon: CreditCard,
+                              title: "Pay Online",
+                              subtitle: "UPI / Card / NetBanking",
+                              note: "Instant payment via secure gateway",
+                            },
+                            {
+                              id: "counter",
+                              icon: Banknote,
+                              title: "Pay at Counter",
+                              subtitle: "Cash / Pay Later",
+                              note: "Place order now, pay after dining",
+                            },
+                          ].map((option) => {
+                            const OptionIcon = option.icon;
+                            const selected = paymentMethod === option.id;
 
-                            <span className="font-bold text-sm">
-                              Pay
-                              Online
-                            </span>
-                          </button>
+                            return (
+                              <button
+                                key={option.id}
+                                type="button"
+                                onClick={() => setPaymentMethod(option.id)}
+                                aria-pressed={selected}
+                                className={`relative text-left p-4 rounded-xl border-2 transition-all ${
+                                  selected
+                                    ? "border-primary bg-primary-soft"
+                                    : "border-[#E8ECF4] bg-white hover:border-primary/40"
+                                }`}
+                              >
+                                <span
+                                  className={`absolute right-3 top-3 flex h-5 w-5 items-center justify-center rounded-full border ${
+                                    selected
+                                      ? "border-primary bg-primary text-white"
+                                      : "border-[#D1D5DB] bg-white"
+                                  }`}
+                                >
+                                  {selected && <Check className="h-3 w-3" />}
+                                </span>
 
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setPaymentMethod(
-                                "cash"
-                              )
-                            }
-                            className={`flex flex-col items-center justify-center p-4 rounded-xl border-2 transition-all ${
-                              paymentMethod ===
-                              "cash"
-                                ? "border-amber-600 bg-amber-50 text-amber-900"
-                                : "border-[#EAE5D9] bg-white text-[#5C5549]"
-                            }`}
-                          >
-                            <Banknote className="w-6 h-6 mb-2" />
+                                <span
+                                  className={`flex h-9 w-9 items-center justify-center rounded-lg mb-2.5 ${
+                                    selected
+                                      ? "bg-white text-primary"
+                                      : "bg-[#F7F8FA] text-[#6B7280]"
+                                  }`}
+                                >
+                                  <OptionIcon className="h-4.5 w-4.5" />
+                                </span>
 
-                            <span className="font-bold text-sm">
-                              Pay Cash
-                            </span>
-                          </button>
+                                <span className="block text-sm font-bold text-[#111827]">
+                                  {option.title}
+                                </span>
+                                <span className="mt-0.5 block text-[11px] font-semibold text-[#5B4CE6]">
+                                  {option.subtitle}
+                                </span>
+                                <span className="mt-1 block text-[11px] leading-snug text-[#6B7280]">
+                                  {option.note}
+                                </span>
+                              </button>
+                            );
+                          })}
                         </div>
                       </div>
                     </div>
@@ -1336,14 +1382,20 @@ export default function PublicMenu() {
 
               {/* CHECKOUT */}
               {cartCount > 0 && (
-                <div className="p-6 bg-white border-t border-[#EAE5D9] shadow-[0_-10px_20px_rgba(0,0,0,0.03)]">
+                <div className="p-6 bg-white border-t border-[#E8ECF4] shadow-[0_-10px_20px_rgba(0,0,0,0.03)]">
+                  {checkoutError && (
+                    <div className="mb-4 rounded-lg border border-danger/20 bg-danger-soft px-3.5 py-2.5 text-[12.5px] font-medium text-danger">
+                      {checkoutError}
+                    </div>
+                  )}
+
                   <div className="flex justify-between items-center mb-4">
-                    <span className="text-[#5C5549] font-medium">
+                    <span className="text-[#374151] font-medium">
                       Estimated
                       Total
                     </span>
 
-                    <span className="text-2xl font-black text-[#1A1816]">
+                    <span className="text-2xl font-black text-[#111827]">
                       ₹
                       {cartTotal.toFixed(
                         2
@@ -1359,7 +1411,7 @@ export default function PublicMenu() {
                     disabled={
                       isCheckingOut || restaurant?.isOpen === false
                     }
-                    className="w-full bg-amber-600 hover:bg-amber-700 disabled:opacity-70 text-white font-bold text-lg py-4 rounded-2xl flex justify-center items-center gap-2 shadow-lg shadow-amber-600/20 transition-all active:scale-[0.98]"
+                    className="w-full bg-primary hover:bg-primary-hover disabled:opacity-70 text-white font-bold text-lg py-4 rounded-2xl flex justify-center items-center gap-2 shadow-lg shadow-primary/25 transition-all active:scale-[0.98]"
                   >
                     {isCheckingOut ? (
                       <>

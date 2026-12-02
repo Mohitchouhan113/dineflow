@@ -8,7 +8,7 @@ import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContai
 import api from '../../api/axios';
 import ChangePlanModal from '../../components/admin/ChangePlanModal';
 
-const STATUS_COLORS = { pending:'bg-yellow-500/10 text-yellow-400', accepted:'bg-blue-500/10 text-blue-400', preparing:'bg-orange-500/10 text-orange-400', ready:'bg-emerald-500/10 text-emerald-400', completed:'bg-green-500/10 text-green-400', cancelled:'bg-red-500/10 text-red-400' };
+const STATUS_COLORS = { pending:'bg-warning-soft text-warning', accepted:'bg-info-soft text-info', preparing:'bg-warning-soft text-warning', ready:'bg-success-soft text-success', completed:'bg-success-soft text-success', cancelled:'bg-danger-soft text-danger' };
 
 export default function AdminVendorDetail() {
   const { vendorId } = useParams();
@@ -37,21 +37,21 @@ export default function AdminVendorDetail() {
   const recentOrders = data.recentOrders || [];
 
   const perfCards = [
-    {label:'Total Orders',value:st.totalOrders||0,icon:ShoppingBag,color:'text-blue-400',bg:'bg-blue-500/10'},
+    {label:'Total Orders',value:st.totalOrders||0,icon:ShoppingBag,color:'text-info',bg:'bg-info-soft'},
     {label:'Paid Revenue',value:'₹'+(st.paidRevenue||0).toLocaleString('en-IN'),icon:DollarSign,color:'text-primary',bg:'bg-primary/10'},
-    {label:'Menu Items',value:st.activeMenuItems||0,icon:Utensils,color:'text-emerald-400',bg:'bg-emerald-500/10'},
-    {label:'Chefs',value:st.totalChefs||0,icon:ChefHat,color:'text-orange-400',bg:'bg-orange-500/10'},
-    {label:'Tables',value:st.totalTables||0,icon:Table2,color:'text-purple-400',bg:'bg-purple-500/10'},
-    {label:'Status',value:v.isActive?'Active':'Inactive',icon:Store,color:v.isActive?'text-success':'text-red-400',bg:v.isActive?'bg-success/10':'bg-red-500/10'},
+    {label:'Menu Items',value:st.activeMenuItems||0,icon:Utensils,color:'text-success',bg:'bg-success-soft'},
+    {label:'Chefs',value:st.totalChefs||0,icon:ChefHat,color:'text-warning',bg:'bg-warning-soft'},
+    {label:'Tables',value:st.totalTables||0,icon:Table2,color:'text-primary',bg:'bg-primary-soft'},
+    {label:'Status',value:v.isActive?'Active':'Inactive',icon:Store,color:v.isActive?'text-success':'text-danger',bg:v.isActive?'bg-success/10':'bg-danger-soft'},
   ];
 
   const planLabel = (p) => ({ free:'Free', basic:'Basic', pro:'Pro', premium:'Premium' }[p] || 'Free');
   const subStatus = v.subscriptionStatus || 'active';
   const subPayStatus = v.subscriptionPaymentStatus || 'pending';
   const subStatusLabel = { active:'Active', grace:'Grace', restricted:'Restricted' }[subStatus] || subStatus;
-  const subStatusColor = subStatus === 'restricted' ? 'bg-red-500/10 text-red-400' : subStatus === 'grace' ? 'bg-yellow-500/10 text-yellow-400' : 'bg-success/10 text-success';
+  const subStatusColor = subStatus === 'restricted' ? 'bg-danger-soft text-danger' : subStatus === 'grace' ? 'bg-warning-soft text-warning' : 'bg-success/10 text-success';
   const payStatusLabel = { paid:'Paid', pending:'Pending', overdue:'Overdue' }[subPayStatus] || subPayStatus;
-  const payStatusColor = subPayStatus === 'paid' ? 'bg-success/10 text-success' : subPayStatus === 'overdue' ? 'bg-red-500/10 text-red-400' : 'bg-yellow-500/10 text-yellow-400';
+  const payStatusColor = subPayStatus === 'paid' ? 'bg-success/10 text-success' : subPayStatus === 'overdue' ? 'bg-danger-soft text-danger' : 'bg-warning-soft text-warning';
   const fmtDate = (d) => d ? new Date(d).toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'}) : '—';
 
   return (
@@ -89,13 +89,13 @@ export default function AdminVendorDetail() {
           </div>
           {subStatus === 'grace' && v.gracePeriodEndsAt && (
             <div className="mt-3 flex items-center gap-2">
-              <Clock className="w-4 h-4 text-yellow-400"/>
-              <span className="text-xs text-yellow-400 font-medium">Grace Period Ends: {fmtDate(v.gracePeriodEndsAt)}</span>
+              <Clock className="w-4 h-4 text-warning"/>
+              <span className="text-xs text-warning font-medium">Grace Period Ends: {fmtDate(v.gracePeriodEndsAt)}</span>
             </div>
           )}            {subStatus === 'restricted' && (
             <div className="mt-3 flex items-center gap-2">
-              <Ban className="w-4 h-4 text-red-400"/>
-              <span className="text-xs text-red-400 font-medium">Vendor is restricted — new resource creation and QR ordering blocked</span>
+              <Ban className="w-4 h-4 text-danger"/>
+              <span className="text-xs text-danger font-medium">Vendor is restricted — new resource creation and QR ordering blocked</span>
             </div>
           )}
           <div className="mt-4">
@@ -114,12 +114,12 @@ export default function AdminVendorDetail() {
             </div>
           </CardHeader>
           <CardContent className="pt-6"><div className="h-[280px]">
-            <ResponsiveContainer width="100%" height="100%"><AreaChart data={chartData}><defs><linearGradient id="vdGrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#f59e0b" stopOpacity={0.5}/><stop offset="100%" stopColor="#f59e0b" stopOpacity={0}/></linearGradient></defs>
-              <CartesianGrid strokeDasharray="4 4" vertical={false} stroke="rgba(255,190,100,0.05)"/>
-              <XAxis dataKey="name" stroke="#9e9389" fontSize={11} tickLine={false} axisLine={false}/>
-              <YAxis stroke="#9e9389" fontSize={11} tickLine={false} axisLine={false} tickFormatter={v=>"₹"+v}/>
-              <Tooltip content={({active,payload,label})=>active&&payload?.length?<div className="bg-surface-higher/95 backdrop-blur-xl border border-border/50 p-3 rounded-xl"><p className="text-xs text-text-secondary">{label}</p><p className="text-sm font-bold text-primary">₹{payload[0].value.toLocaleString('en-IN')}</p></div>:null}/>
-              <Area type="monotone" dataKey="revenue" stroke="#f59e0b" strokeWidth={3} fillOpacity={1} fill="url(#vdGrad)"/>
+            <ResponsiveContainer width="100%" height="100%"><AreaChart data={chartData}><defs><linearGradient id="vdGrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#5B4CE6" stopOpacity={0.5}/><stop offset="100%" stopColor="#5B4CE6" stopOpacity={0}/></linearGradient></defs>
+              <CartesianGrid strokeDasharray="4 4" vertical={false} stroke="#E5E7EB"/>
+              <XAxis dataKey="name" stroke="#9CA3AF" fontSize={11} tickLine={false} axisLine={false}/>
+              <YAxis stroke="#9CA3AF" fontSize={11} tickLine={false} axisLine={false} tickFormatter={v=>"₹"+v}/>
+              <Tooltip content={({active,payload,label})=>active&&payload?.length?<div className="bg-surface/95 backdrop-blur-xl border border-border/50 p-3 rounded-xl"><p className="text-xs text-text-secondary">{label}</p><p className="text-sm font-bold text-primary">₹{payload[0].value.toLocaleString('en-IN')}</p></div>:null}/>
+              <Area type="monotone" dataKey="revenue" stroke="#5B4CE6" strokeWidth={3} fillOpacity={1} fill="url(#vdGrad)"/>
             </AreaChart></ResponsiveContainer></div>
           </CardContent>
         </Card>
@@ -149,7 +149,7 @@ export default function AdminVendorDetail() {
             {recentOrders.length===0?<p className="text-text-muted text-sm text-center py-4">No orders</p>:(
               <div className="space-y-2 max-h-[300px] overflow-y-auto">
                 {recentOrders.map((o,i)=>(
-                  <div key={i} className="flex items-center justify-between p-2 rounded-lg hover:bg-surface-elevated/30 transition-colors">
+                  <div key={i} className="flex items-center justify-between p-2 rounded-lg hover:bg-surface-muted transition-colors">
                     <div><p className="text-sm font-medium text-text-primary">{o.id}</p><p className="text-xs text-text-muted">Table {o.table}</p></div>
                     <div className="text-right"><p className="text-sm font-bold text-primary">₹{o.amount}</p><span className={"text-[10px] px-1.5 py-0.5 rounded-full font-semibold "+STATUS_COLORS[o.status]}>{o.status}</span></div>
                   </div>

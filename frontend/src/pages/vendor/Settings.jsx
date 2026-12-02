@@ -23,8 +23,8 @@ function Toast({ type, message, onClose }) {
       exit={{ opacity: 0, y: -20 }}
       className={`fixed top-4 right-4 z-[200] px-4 py-3 rounded-xl border shadow-xl backdrop-blur-sm flex items-center gap-2 ${
         type === 'success'
-          ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400'
-          : 'bg-red-500/10 border-red-500/30 text-red-400'
+          ? 'bg-success-soft border-success/25 text-success'
+          : 'bg-danger-soft border-danger/25 text-danger'
       }`}
     >
       {type === 'success' ? <CheckCircle2 className="w-4 h-4 flex-shrink-0" /> : <XCircle className="w-4 h-4 flex-shrink-0" />}
@@ -44,7 +44,7 @@ function Toggle({ enabled, onChange, label, description }) {
         type="button"
         onClick={() => onChange(!enabled)}
         className="relative inline-flex h-6 w-11 items-center rounded-full transition-colors"
-        style={{ backgroundColor: enabled ? '#f59e0b' : '#3a3530' }}
+        style={{ backgroundColor: enabled ? '#5B4CE6' : '#E8ECF4' }}
       >
         <span
           className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform shadow-sm ${
@@ -407,6 +407,12 @@ export default function Settings() {
                   label="Accept Online Payment"
                   description="Allow Razorpay / UPI / card payments"
                 />
+                <Toggle
+                  enabled={!!settings.autoFreeTableOnOnlinePayment}
+                  onChange={v => updateField('autoFreeTableOnOnlinePayment', v)}
+                  label="Auto-free table on online payment"
+                  description="Release the table automatically once an online payment succeeds"
+                />
               </div>
             </div>
           </Section>
@@ -423,7 +429,7 @@ export default function Settings() {
                 {/* Status indicator */}
                 <div className="p-3 rounded-xl border flex items-center justify-between" style={{ backgroundColor: paymentSettings.isGatewayActive ? 'rgba(16,185,129,0.05)' : 'rgba(107,114,128,0.05)', borderColor: paymentSettings.isGatewayActive ? 'rgba(16,185,129,0.2)' : 'rgba(107,114,128,0.2)' }}>
                   <div className="flex items-center gap-2">
-                    <div className="w-2 h-2 rounded-full" style={{ backgroundColor: paymentSettings.isGatewayActive ? '#10b981' : '#6b7280' }} />
+                    <div className="w-2 h-2 rounded-full" style={{ backgroundColor: paymentSettings.isGatewayActive ? '#059669' : '#6b7280' }} />
                     <span className="text-sm font-medium text-text-primary">
                       {paymentSettings.isGatewayActive ? 'Gateway Active' : 'Gateway Inactive'}
                     </span>
@@ -436,8 +442,8 @@ export default function Settings() {
                 {paymentToast && (
                   <div className={`p-3 rounded-lg text-sm flex items-center gap-2 ${
                     paymentToast.type === 'success'
-                      ? 'bg-emerald-500/10 border border-emerald-500/20 text-emerald-400'
-                      : 'bg-red-500/10 border border-red-500/20 text-red-400'
+                      ? 'bg-success-soft border border-success/25 text-success'
+                      : 'bg-danger-soft border border-danger/20 text-danger'
                   }`}>
                     {paymentToast.type === 'success' ? <CheckCircle2 className="w-4 h-4" /> : <XCircle className="w-4 h-4" />}
                     {paymentToast.message}
@@ -518,7 +524,7 @@ export default function Settings() {
           {/* Account & Security */}
           <Section icon={Shield} title="Account & Security">
             <div className="space-y-4">
-              <div className="p-3 rounded-xl bg-surface-elevated/50 border border-border/30">
+              <div className="p-3 rounded-xl bg-surface-muted border border-border/30">
                 <div className="flex items-center gap-2 text-sm">
                   <Mail className="w-4 h-4 text-text-muted" />
                   <span className="text-text-secondary">Logged in as</span>
@@ -533,7 +539,7 @@ export default function Settings() {
                 </div>
 
                 {passwordError && (
-                  <div className="p-3 rounded-lg bg-red-500/10 border border-red-500/20 text-red-400 text-sm flex items-center gap-2">
+                  <div className="p-3 rounded-lg bg-danger-soft border border-danger/20 text-danger text-sm flex items-center gap-2">
                     <AlertTriangle className="w-3.5 h-3.5 flex-shrink-0" />
                     {passwordError}
                   </div>
@@ -574,7 +580,7 @@ export default function Settings() {
 
           {/* Subscription Info */}
           <Section icon={Store} title="Subscription">
-            <div className="p-4 rounded-xl bg-surface-elevated/50 border border-border/30">
+            <div className="p-4 rounded-xl bg-surface-muted border border-border/30">
               <div className="flex items-center justify-between">
                 <div>
                   <p className="text-sm font-medium text-text-primary">Current Plan</p>

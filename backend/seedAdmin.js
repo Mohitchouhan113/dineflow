@@ -25,8 +25,8 @@ const createSuperAdmin = async () => {
 
     await User.create({
       name: "Super Admin",
-      email: "admin@restaurant.com",
-      password: hashedPassword,
+      email: "mohitrajput2112@gmail.com",
+      password: mohit14022006,
       role: "superAdmin",
     });
 

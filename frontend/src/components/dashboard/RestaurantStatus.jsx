@@ -7,6 +7,7 @@ export function RestaurantStatus({ data }) {
   const menuValue = data?.availableItems != null && data?.totalActiveItems != null
     ? `${data.availableItems} / ${data.totalActiveItems}`
     : '—';
+
   const statuses = [
     { label: 'Kitchen', value: 'Online', positive: true },
     { label: 'QR Ordering', value: 'Active', positive: true },
@@ -15,31 +16,26 @@ export function RestaurantStatus({ data }) {
   ];
 
   return (
-    <Card className="h-full bg-surface-elevated border-border/50 hover:border-primary/30 transition-colors group">
-      <CardHeader className="pb-4 border-b border-border/30">
-        <CardTitle className="text-lg text-text-primary">System Health</CardTitle>
+    <Card className="h-full">
+      <CardHeader className="border-b border-border pb-4">
+        <CardTitle>System health</CardTitle>
+        <p className="mt-0.5 text-xs text-text-secondary">Live status of connected services</p>
       </CardHeader>
       <CardContent className="pt-4">
-        <div className="grid grid-cols-2 gap-4">
+        <div className="divide-y divide-[#F3F4F6]">
           {statuses.map((status, i) => (
-            <div key={i} className="p-4 rounded-2xl bg-surface border border-border/40 hover:border-primary/30 hover:bg-surface-higher transition-all shadow-sm hover:shadow-md hover:-translate-y-1">
-              <div className="flex items-center justify-between mb-3">
-                <span className="text-xs font-semibold text-text-secondary uppercase tracking-wider">{status.label}</span>
+            <div key={i} className="flex items-center justify-between py-3 first:pt-0 last:pb-0">
+              <div className="flex items-center gap-2.5">
                 {status.positive ? (
-                  <div className="relative flex items-center justify-center w-4 h-4">
-                    <span className="absolute inline-flex h-full w-full rounded-full bg-success/30 animate-ping"></span>
-                    <CheckCircle2 className="w-4 h-4 text-success relative z-10" />
-                  </div>
+                  <CheckCircle2 className="h-4 w-4 text-success" />
                 ) : (
-                  <AlertCircle className="w-4 h-4 text-primary" />
+                  <AlertCircle className="h-4 w-4 text-warning" />
                 )}
+                <span className="text-[13px] font-medium text-text-secondary">{status.label}</span>
               </div>
-              <p className={cn(
-                "text-lg font-bold",
-                status.positive ? "text-text-primary" : "text-primary"
-              )}>
+              <span className={cn("pill", status.positive ? "pill-success" : "pill-warning")}>
                 {status.value}
-              </p>
+              </span>
             </div>
           ))}
         </div>

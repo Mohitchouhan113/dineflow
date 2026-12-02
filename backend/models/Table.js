@@ -28,6 +28,24 @@ const tableSchema = new mongoose.Schema(
       type: Boolean,
       default: true,
     },
+
+    // Occupancy — set automatically when a QR order is placed, cleared on settlement
+    status: {
+      type: String,
+      enum: ["available", "occupied"],
+      default: "available",
+    },
+
+    occupiedSince: {
+      type: Date,
+      default: null,
+    },
+
+    currentOrderId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Order",
+      default: null,
+    },
   },
   {
     timestamps: true,

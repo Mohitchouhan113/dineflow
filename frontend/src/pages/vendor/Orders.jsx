@@ -34,14 +34,14 @@ function formatCurrency(amount) {
 function PaymentBadge({ method }) {
   if (method === 'online') {
     return (
-      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-blue-500/10 text-blue-400 border border-blue-500/20">
+      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-info-soft text-info border border-info/25">
         <CreditCard className="w-3 h-3" /> Online
       </span>
     );
   }
   return (
     <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-surface-elevated text-text-secondary border border-border">
-      <Banknote className="w-3 h-3" /> Cash
+      <Banknote className="w-3 h-3" /> {method === 'cash' ? 'Cash' : 'Counter'}
     </span>
   );
 }
@@ -50,7 +50,7 @@ function PaymentStatusBadge({ status }) {
   const styles = {
     paid: 'bg-success/10 text-success border-success/20',
     pending: 'bg-primary/10 text-primary border-primary/20',
-    failed: 'bg-red-500/10 text-red-400 border-red-500/20',
+    failed: 'bg-danger-soft text-danger border-danger/20',
   };
   return (
     <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold border ${styles[status] || styles.pending}`}>
@@ -167,7 +167,7 @@ function OrderCard({ order, onPaymentUpdate }) {
             )}
 
             {/* Mark as Paid for cash pending */}
-            {order.paymentMethod === 'cash' && order.paymentStatus === 'pending' && (
+            {['cash', 'counter'].includes(order.paymentMethod) && order.paymentStatus === 'pending' && (
               <div className="mt-3 pt-3 border-t border-border/50">
                 <button
                   onClick={handleMarkAsPaid}
@@ -328,14 +328,14 @@ export default function Orders() {
               onClick={() => setActiveTab(tab.key)}
               className={`flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold whitespace-nowrap transition-all ${
                 activeTab === tab.key
-                  ? 'bg-primary text-background shadow-md shadow-primary/20'
+                  ? 'bg-primary text-white shadow-md shadow-primary/20'
                   : 'bg-surface-elevated text-text-secondary hover:bg-surface-higher border border-border/50'
               }`}
             >
               {tab.label}
               <span className={`ml-0.5 text-[10px] px-1.5 py-0.5 rounded-full font-bold ${
                 activeTab === tab.key
-                  ? 'bg-white/20 text-background'
+                  ? 'bg-white/20 text-white'
                   : 'bg-surface text-text-muted'
               }`}>
                 {tabCounts[tab.key]}
@@ -351,7 +351,7 @@ export default function Orders() {
               onClick={() => setPaymentFilter(pf)}
               className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition-all ${
                 paymentFilter === pf
-                  ? 'bg-amber-500/15 text-amber-500 border border-amber-500/30'
+                  ? 'bg-primary-soft text-primary border border-primary/20'
                   : 'bg-surface-elevated text-text-muted border border-border/50 hover:text-text-secondary'
               }`}
             >
@@ -363,9 +363,9 @@ export default function Orders() {
 
       {/* Error */}
       {error && (
-        <div className="rounded-xl border border-red-500/20 bg-red-500/10 p-4 text-red-400 text-sm flex items-center justify-between">
+        <div className="rounded-xl border border-danger/20 bg-danger-soft p-4 text-danger text-sm flex items-center justify-between">
           <span>{error}</span>
-          <button onClick={fetchOrders} className="text-red-400 hover:text-red-300 text-xs font-medium underline">
+          <button onClick={fetchOrders} className="text-danger hover:text-danger text-xs font-medium underline">
             Retry
           </button>
         </div>
@@ -379,7 +379,7 @@ export default function Orders() {
         </div>
       ) : filteredOrders.length === 0 ? (
         <div className="flex flex-col items-center justify-center py-24 text-text-muted">
-          <div className="w-16 h-16 rounded-2xl bg-surface-elevated flex items-center justify-center mb-4 border border-border">
+          <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-xl border border-border bg-surface-muted">
             <ShoppingBag className="w-8 h-8 opacity-40" />
           </div>
           <p className="text-sm font-medium">
@@ -408,7 +408,7 @@ export default function Orders() {
                             ...o,
                             paymentStatus: newStatus,
                             // Auto-complete cash orders when payment is confirmed
-                            ...(newStatus === 'paid' && o.paymentMethod === 'cash'
+                            ...(newStatus === 'paid' && ['cash', 'counter'].includes(o.paymentMethod)
                               ? { orderStatus: 'completed' }
                               : {}),
                           }

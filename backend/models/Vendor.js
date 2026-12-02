@@ -87,6 +87,12 @@ const vendorSchema = new mongoose.Schema(
       default: true,
     },
 
+    // When true, a successful online payment releases its table automatically
+    autoFreeTableOnOnlinePayment: {
+      type: Boolean,
+      default: false,
+    },
+
     subscriptionPlan: {
       type: String,
       enum: ["free", "basic", "pro", "premium"],

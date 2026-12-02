@@ -8,7 +8,7 @@ import {
   Filter,
   Upload,
   X,
-  Image as ImageIcon,
+  Tag,
 } from "lucide-react";
 
 import {
@@ -21,6 +21,7 @@ import { Input } from "../../components/ui/Input";
 import { Modal } from "../../components/ui/Modal";
 
 import api from "../../api/axios";
+import { showToast } from "../../components/ui/Toast";
 import { getFoodImage } from "../../utils/getFoodImage";
 import useSubscriptionLimits from '../../hooks/useSubscriptionLimits';
 
@@ -115,6 +116,130 @@ export default function Menu() {
     document.addEventListener("mousedown", handleClickOutside);
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, [showFilterPanel]);
+
+  // ========================================
+  // CATEGORY CREATION
+  // ========================================
+
+  const [showNewCategory, setShowNewCategory] = useState(false);
+  const [newCategoryName, setNewCategoryName] = useState("");
+  const [categoryError, setCategoryError] = useState("");
+  const [isCreatingCategory, setIsCreatingCategory] = useState(false);
+
+  const [isCategoryModalOpen, setIsCategoryModalOpen] = useState(false);
+  const [categoryFormName, setCategoryFormName] = useState("");
+  const [categoryModalError, setCategoryModalError] = useState("");
+  const [isSeedingCategories, setIsSeedingCategories] = useState(false);
+
+  const sortCategories = (list) =>
+    [...list].sort((a, b) =>
+      String(a.name || "").localeCompare(String(b.name || ""))
+    );
+
+  // Creates the category and returns it. Used by both the inline creator inside
+  // the item modal and the "Add Category" modal on the category bar.
+  const createCategory = async (rawName) => {
+    const name = String(rawName || "").trim();
+
+    if (!name) {
+      throw new Error("Category name is required");
+    }
+
+    const res = await api.post("/api/vendor/categories", { name });
+    const category = res.data?.category;
+
+    if (category) {
+      setCategories((prev) => {
+        if (prev.some((c) => String(c._id) === String(category._id))) return prev;
+        return sortCategories([...prev, category]);
+      });
+    }
+
+    return category;
+  };
+
+  const handleInlineCreateCategory = async () => {
+    if (isCreatingCategory) return;
+
+    setCategoryError("");
+
+    if (!newCategoryName.trim()) {
+      setCategoryError("Enter a category name");
+      return;
+    }
+
+    try {
+      setIsCreatingCategory(true);
+
+      const category = await createCategory(newCategoryName);
+
+      // Auto-select the freshly created category in the item form
+      if (category?._id) {
+        setFormData((prev) => ({ ...prev, categoryId: category._id }));
+      }
+
+      setNewCategoryName("");
+      setShowNewCategory(false);
+      showToast(`Category "${category?.name || newCategoryName.trim()}" added`, "success");
+    } catch (err) {
+      const message =
+        err.response?.data?.message || err.message || "Failed to create category";
+      setCategoryError(message);
+    } finally {
+      setIsCreatingCategory(false);
+    }
+  };
+
+  const handleCategoryModalSubmit = async (e) => {
+    e.preventDefault();
+
+    if (isCreatingCategory) return;
+
+    setCategoryModalError("");
+
+    if (!categoryFormName.trim()) {
+      setCategoryModalError("Enter a category name");
+      return;
+    }
+
+    try {
+      setIsCreatingCategory(true);
+
+      await createCategory(categoryFormName);
+
+      showToast(`Category "${categoryFormName.trim()}" added`, "success");
+      setCategoryFormName("");
+      setIsCategoryModalOpen(false);
+    } catch (err) {
+      setCategoryModalError(
+        err.response?.data?.message || err.message || "Failed to create category"
+      );
+    } finally {
+      setIsCreatingCategory(false);
+    }
+  };
+
+  const handleSeedDefaultCategories = async () => {
+    if (isSeedingCategories) return;
+
+    try {
+      setIsSeedingCategories(true);
+
+      const res = await api.post("/api/vendor/categories/seed-defaults");
+      const list = res.data?.categories;
+
+      if (Array.isArray(list)) setCategories(list);
+
+      showToast(res.data?.message || "Default categories added", "success");
+    } catch (err) {
+      showToast(
+        err.response?.data?.message || "Failed to load default categories",
+        "error"
+      );
+    } finally {
+      setIsSeedingCategories(false);
+    }
+  };
 
   // ========================================
   // IMAGE
@@ -225,6 +350,9 @@ export default function Menu() {
   const openModal = (item = null) => {
     setError("");
     setImageFile(null);
+    setShowNewCategory(false);
+    setNewCategoryName("");
+    setCategoryError("");
 
     if (item) {
       setEditingItem(item);
@@ -273,6 +401,9 @@ export default function Menu() {
     setImageFile(null);
     setImagePreview("");
     setError("");
+    setShowNewCategory(false);
+    setNewCategoryName("");
+    setCategoryError("");
   };
 
   // ========================================
@@ -551,7 +682,7 @@ export default function Menu() {
             <Plus className="w-4 h-4" />
             Add Item
           </Button>
-          {isAtLimit('menuItems') && <span className="text-[10px] text-red-400 font-medium">Menu limit reached ({getUsage('menuItems').current}/{getUsage('menuItems').limit})</span>}
+          {isAtLimit('menuItems') && <span className="text-[10px] text-danger font-medium">Menu limit reached ({getUsage('menuItems').current}/{getUsage('menuItems').limit})</span>}
         </div>
       </div>
 
@@ -560,7 +691,7 @@ export default function Menu() {
       {/* ================================= */}
 
       {error && !isModalOpen && (
-        <div className="rounded-xl border border-red-500/20 bg-red-500/10 p-4 text-red-400 text-sm">
+        <div className="rounded-xl border border-danger/20 bg-danger-soft p-4 text-danger text-sm">
           {error}
         </div>
       )}
@@ -594,7 +725,7 @@ export default function Menu() {
             <Filter className="w-4 h-4" />
             Filters
             {activeFilterCount > 0 && (
-              <span className="ml-1 px-1.5 py-0.5 rounded-full bg-primary text-[10px] font-bold text-background min-w-[18px] text-center">
+              <span className="ml-1 px-1.5 py-0.5 rounded-full bg-primary text-[10px] font-bold text-white min-w-[18px] text-center">
                 {activeFilterCount}
               </span>
             )}
@@ -678,6 +809,121 @@ export default function Menu() {
       </div>
 
       {/* ================================= */}
+      {/* CATEGORY BAR */}
+      {/* ================================= */}
+
+      <div className="flex flex-col gap-3">
+        <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5">
+          <button
+            type="button"
+            onClick={() => setFilters({ ...filters, category: "all" })}
+            className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 text-[12px] font-semibold transition-colors ${
+              filters.category === "all"
+                ? "border-primary bg-primary text-white shadow-sm"
+                : "border-border bg-surface text-text-secondary hover:border-primary/40 hover:text-text-primary"
+            }`}
+          >
+            All Items
+            <span
+              className={`rounded-full px-1.5 text-[10px] font-bold ${
+                filters.category === "all"
+                  ? "bg-white/20 text-white"
+                  : "bg-surface-subtle text-text-muted"
+              }`}
+            >
+              {items.length}
+            </span>
+          </button>
+
+          {categories.map((category) => {
+            const count = items.filter(
+              (item) => String(getCategoryId(item)) === String(category._id)
+            ).length;
+            const selected = String(filters.category) === String(category._id);
+
+            return (
+              <button
+                key={category._id}
+                type="button"
+                onClick={() => setFilters({ ...filters, category: category._id })}
+                className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 text-[12px] font-semibold transition-colors ${
+                  selected
+                    ? "border-primary bg-primary text-white shadow-sm"
+                    : "border-border bg-surface text-text-secondary hover:border-primary/40 hover:text-text-primary"
+                }`}
+              >
+                <Tag className="h-3 w-3" />
+                {category.name}
+                <span
+                  className={`rounded-full px-1.5 text-[10px] font-bold ${
+                    selected
+                      ? "bg-white/20 text-white"
+                      : "bg-surface-subtle text-text-muted"
+                  }`}
+                >
+                  {count}
+                </span>
+              </button>
+            );
+          })}
+
+          <button
+            type="button"
+            onClick={() => {
+              setCategoryFormName("");
+              setCategoryModalError("");
+              setIsCategoryModalOpen(true);
+            }}
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-dashed border-primary/40 bg-primary-soft/50 px-3 py-1.5 text-[12px] font-semibold text-primary transition-colors hover:bg-primary-soft"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            Add Category
+          </button>
+        </div>
+
+        {!isLoading && categories.length === 0 && (
+          <div className="flex flex-col gap-3 rounded-xl border border-dashed border-border bg-surface p-4 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <p className="text-sm font-semibold text-text-primary">
+                No categories yet
+              </p>
+              <p className="text-[12.5px] text-text-secondary">
+                Add your own, or start with our default set of six.
+              </p>
+            </div>
+
+            <div className="flex shrink-0 gap-2">
+              <Button
+                type="button"
+                variant="secondary"
+                className="h-9 gap-1.5 text-xs"
+                onClick={handleSeedDefaultCategories}
+                isLoading={isSeedingCategories}
+                disabled={isSeedingCategories}
+              >
+                <Tag className="h-3.5 w-3.5" />
+                Load Default Categories
+              </Button>
+
+              <Button
+                type="button"
+                variant="soft"
+                className="h-9 gap-1.5 text-xs"
+                onClick={() => {
+                  setCategoryFormName("");
+                  setCategoryModalError("");
+                  setIsCategoryModalOpen(true);
+                }}
+              >
+                <Plus className="h-3.5 w-3.5" />
+                Add Category
+              </Button>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* ================================= */}
       {/* MENU GRID */}
       {/* ================================= */}
 
@@ -712,14 +958,14 @@ export default function Menu() {
                     index * 0.05,
                 }}
               >
-                <Card className="h-full border-border/50 hover:border-primary/30 transition-all group flex flex-col overflow-hidden">
+                <Card className="group flex h-full flex-col overflow-hidden transition-all hover:border-primary/25 hover:shadow-card-hover">
                   <CardContent className="p-0 flex-1 flex flex-col">
 
                     {/* ===================== */}
                     {/* IMAGE */}
                     {/* ===================== */}
 
-                    <div className="h-44 bg-surface-elevated relative overflow-hidden">
+                    <div className="relative h-40 overflow-hidden bg-surface-muted">
 
                       <img
                         src={getFoodImage(item)}
@@ -733,14 +979,14 @@ export default function Menu() {
 
                       {/* FOOD TYPE */}
 
-                      <div className="absolute top-3 left-3 px-2.5 py-1 rounded text-[10px] font-bold tracking-wider uppercase bg-background/90 backdrop-blur-md shadow-sm border border-border/50">
+                      <div className="absolute top-3 left-3 px-2.5 py-1 rounded text-[10px] font-bold tracking-wider uppercase bg-surface/90 backdrop-blur-md shadow-sm border border-border/50">
                         {item.foodType ===
                         "veg" ? (
                           <span className="text-success">
                             Veg
                           </span>
                         ) : (
-                          <span className="text-red-500">
+                          <span className="text-danger">
                             Non-Veg
                           </span>
                         )}
@@ -754,7 +1000,7 @@ export default function Menu() {
                           onClick={() =>
                             openModal(item)
                           }
-                          className="p-2 rounded-lg bg-background/90 text-text-secondary hover:text-primary backdrop-blur-md shadow-sm border border-border/50"
+                          className="rounded-lg border border-border bg-surface/95 p-2 text-text-secondary shadow-sm backdrop-blur-sm transition-colors hover:text-primary"
                         >
                           <Edit2 className="w-4 h-4" />
                         </button>
@@ -772,7 +1018,7 @@ export default function Menu() {
                           {item.name}
                         </h3>
 
-                        <span className="font-bold text-primary shrink-0">
+                        <span className="shrink-0 text-[15px] font-bold text-primary">
                           ₹{item.price}
                         </span>
                       </div>
@@ -800,11 +1046,10 @@ export default function Menu() {
                               item.isAvailable
                             )
                           }
-                          className={`text-xs font-medium px-2.5 py-1 rounded transition-colors shrink-0 ${
-                            item.isAvailable !==
-                            false
-                              ? "bg-success/10 text-success hover:bg-success/20"
-                              : "bg-surface-elevated text-text-muted hover:text-text-primary"
+                          className={`pill shrink-0 transition-colors ${
+                            item.isAvailable !== false
+                              ? "bg-success-soft text-success hover:bg-[#D9F7EC]"
+                              : "bg-surface-subtle text-text-secondary hover:text-text-primary"
                           }`}
                         >
                           {item.isAvailable !==
@@ -843,7 +1088,7 @@ export default function Menu() {
           {/* MODAL ERROR */}
 
           {error && (
-            <div className="rounded-lg border border-red-500/20 bg-red-500/10 p-3 text-sm text-red-400">
+            <div className="rounded-lg border border-danger/20 bg-danger-soft p-3 text-sm text-danger">
               {error}
             </div>
           )}
@@ -937,9 +1182,23 @@ export default function Menu() {
 
             <div className="space-y-1.5">
 
-              <label className="text-sm font-medium text-text-primary">
-                Category
-              </label>
+              <div className="flex items-center justify-between gap-2">
+                <label className="text-sm font-medium text-text-primary">
+                  Category
+                </label>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowNewCategory((prev) => !prev);
+                    setCategoryError("");
+                  }}
+                  className="inline-flex items-center gap-1 text-[11.5px] font-semibold text-primary transition-colors hover:text-primary-hover"
+                >
+                  <Plus className="h-3 w-3" />
+                  New Category
+                </button>
+              </div>
 
               <select
                 required
@@ -957,7 +1216,7 @@ export default function Menu() {
                 className="flex h-10 w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
               >
                 <option value="">
-                  Select category
+                  {categories.length === 0 ? "No categories yet — add one" : "Select category"}
                 </option>
 
                 {categories.map(
@@ -977,6 +1236,57 @@ export default function Menu() {
                   )
                 )}
               </select>
+
+              {showNewCategory && (
+                <div className="mt-2 rounded-lg border border-border bg-surface-muted p-2.5">
+                  <div className="flex items-center gap-2">
+                    <Input
+                      autoFocus
+                      value={newCategoryName}
+                      onChange={(e) => setNewCategoryName(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") {
+                          e.preventDefault();
+                          handleInlineCreateCategory();
+                        }
+                      }}
+                      placeholder="New category"
+                      className="h-9 bg-surface"
+                      disabled={isCreatingCategory}
+                    />
+
+                    <Button
+                      type="button"
+                      size="sm"
+                      className="h-9 shrink-0"
+                      onClick={handleInlineCreateCategory}
+                      isLoading={isCreatingCategory}
+                      disabled={isCreatingCategory || !newCategoryName.trim()}
+                    >
+                      Add
+                    </Button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowNewCategory(false);
+                        setNewCategoryName("");
+                        setCategoryError("");
+                      }}
+                      className="shrink-0 rounded-md p-1.5 text-text-muted transition-colors hover:bg-surface hover:text-text-primary"
+                      aria-label="Cancel new category"
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
+                  </div>
+
+                  {categoryError && (
+                    <p className="mt-1.5 text-[11.5px] font-medium text-danger">
+                      {categoryError}
+                    </p>
+                  )}
+                </div>
+              )}
             </div>
 
             {/* FOOD TYPE */}
@@ -1085,8 +1395,8 @@ export default function Menu() {
                     w-8
                     h-8
                     rounded-full
-                    bg-black/70
-                    hover:bg-black
+                    bg-gray-900/30
+                    hover:bg-gray-900/50
                     text-white
                     flex
                     items-center
@@ -1098,7 +1408,7 @@ export default function Menu() {
                 </button>
 
                 {imageFile && (
-                  <div className="absolute bottom-3 left-3 bg-black/70 text-white text-xs px-3 py-1.5 rounded-lg backdrop-blur-sm">
+                  <div className="absolute bottom-3 left-3 rounded-md bg-gray-900/40 px-2.5 py-1 text-[11px] text-white backdrop-blur-sm">
                     {
                       imageFile.name
                     }
@@ -1133,6 +1443,68 @@ export default function Menu() {
                 : editingItem
                 ? "Update Item"
                 : "Save Item"}
+            </Button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* ================================= */}
+      {/* NEW CATEGORY MODAL */}
+      {/* ================================= */}
+
+      <Modal
+        isOpen={isCategoryModalOpen}
+        onClose={() => {
+          if (!isCreatingCategory) {
+            setIsCategoryModalOpen(false);
+            setCategoryModalError("");
+          }
+        }}
+        title="New Category"
+        description="Group your dishes so guests can browse the menu faster."
+        size="sm"
+      >
+        <form onSubmit={handleCategoryModalSubmit} className="space-y-4">
+          {categoryModalError && (
+            <div className="rounded-lg border border-danger/20 bg-danger-soft p-3 text-sm text-danger">
+              {categoryModalError}
+            </div>
+          )}
+
+          <div className="space-y-1.5">
+            <label className="text-sm font-medium text-text-primary">
+              Category name
+            </label>
+
+            <Input
+              autoFocus
+              value={categoryFormName}
+              onChange={(e) => setCategoryFormName(e.target.value)}
+              placeholder="e.g. Main Course"
+              disabled={isCreatingCategory}
+            />
+          </div>
+
+          <div className="flex justify-end gap-3 pt-1">
+            <Button
+              type="button"
+              variant="ghost"
+              disabled={isCreatingCategory}
+              onClick={() => {
+                setIsCategoryModalOpen(false);
+                setCategoryModalError("");
+              }}
+            >
+              Cancel
+            </Button>
+
+            <Button
+              type="submit"
+              variant="primary"
+              isLoading={isCreatingCategory}
+              disabled={isCreatingCategory || !categoryFormName.trim()}
+            >
+              Add Category
             </Button>
           </div>
         </form>

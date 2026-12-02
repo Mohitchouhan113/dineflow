@@ -86,9 +86,9 @@ export default function ChefDashboard() {
   const getActionInfo = (status) => {
     switch(status) {
       case 'pending': return { label: 'Accept Order', nextStatus: 'accepted', color: 'bg-primary hover:bg-primary-hover text-white' };
-      case 'accepted': return { label: 'Start Preparing', nextStatus: 'preparing', color: 'bg-blue-600 hover:bg-blue-700 text-white' };
-      case 'preparing': return { label: 'Mark Ready', nextStatus: 'ready', color: 'bg-orange-500 hover:bg-orange-600 text-white' };
-      case 'ready': return { label: 'Complete Order', nextStatus: 'completed', color: 'bg-success hover:bg-success/90 text-white' };
+      case 'accepted': return { label: 'Start Preparing', nextStatus: 'preparing', color: 'bg-info hover:bg-[#1D4ED8] text-white' };
+      case 'preparing': return { label: 'Mark Ready', nextStatus: 'ready', color: 'bg-warning hover:bg-[#B45309] text-white' };
+      case 'ready': return { label: 'Complete Order', nextStatus: 'completed', color: 'bg-success hover:bg-[#047857] text-white' };
       default: return null;
     }
   };
@@ -101,8 +101,8 @@ export default function ChefDashboard() {
 
   const columns = [
     { id: 'pending', title: 'New Orders', bgColor: 'bg-surface/50 border-primary/20' },
-    { id: 'accepted', title: 'Accepted', bgColor: 'bg-surface/50 border-blue-500/20' },
-    { id: 'preparing', title: 'Preparing', bgColor: 'bg-surface/50 border-orange-500/20' },
+    { id: 'accepted', title: 'Accepted', bgColor: 'bg-surface/50 border-info/25' },
+    { id: 'preparing', title: 'Preparing', bgColor: 'bg-surface/50 border-warning/25' },
     { id: 'ready', title: 'Ready', bgColor: 'bg-surface/50 border-success/20' }
   ];
 
@@ -124,7 +124,7 @@ export default function ChefDashboard() {
             initial={{ opacity: 0, y: -20 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -20 }}
-            className="fixed top-4 right-4 z-50 px-4 py-3 rounded-xl bg-primary text-background font-bold text-sm shadow-lg shadow-primary/30"
+            className="fixed top-4 right-4 z-50 px-4 py-3 rounded-xl bg-primary text-white font-bold text-sm shadow-lg shadow-primary/30"
           >
             {toast}
           </motion.div>
@@ -132,15 +132,15 @@ export default function ChefDashboard() {
       </AnimatePresence>
 
       {/* Header */}
-      <header className="h-16 flex items-center justify-between px-6 bg-surface-higher border-b border-border/50 shrink-0">
+      <header className="flex h-16 shrink-0 items-center justify-between border-b border-border bg-surface px-6">
         <div className="flex items-center gap-4">
-          <div className="w-10 h-10 rounded-xl bg-primary/20 text-primary flex items-center justify-center">
+          <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-primary-soft text-primary">
             <ChefHat className="w-5 h-5" />
           </div>
           <div>
             <h1 className="text-xl font-bold text-text-primary tracking-tight">DineFlow Kitchen</h1>
-            <div className="flex items-center gap-1.5 text-xs font-medium">
-              <span className="w-2 h-2 rounded-full bg-success animate-pulse shadow-[0_0_8px_rgba(16,185,129,0.5)]"></span>
+                          <div className="flex items-center gap-1.5 text-xs font-medium">
+              <span className="w-2 h-2 rounded-full bg-success animate-pulse"></span>
               <span className="text-success uppercase tracking-wider">Kitchen Online</span>
             </div>
           </div>
@@ -164,9 +164,9 @@ export default function ChefDashboard() {
       {/* Main Board */}
       <main className="flex-1 overflow-x-auto p-6 bg-[radial-gradient(ellipse_at_top_left,_var(--tw-gradient-stops))] from-surface via-background to-background">
         {error && (
-          <div className="mb-6 p-4 rounded-xl bg-red-500/10 border border-red-500/20 flex items-center justify-between">
-            <span className="text-red-500 text-sm font-medium">{error}</span>
-            <button onClick={() => { setIsLoading(true); setError(null); fetchOrders(); }} className="text-xs bg-red-500/20 text-red-500 px-3 py-1.5 rounded-lg hover:bg-red-500/30 transition-colors">Retry</button>
+          <div className="mb-6 p-4 rounded-xl bg-danger-soft border border-danger/20 flex items-center justify-between">
+            <span className="text-danger text-sm font-medium">{error}</span>
+            <button onClick={() => { setIsLoading(true); setError(null); fetchOrders(); }} className="text-xs bg-danger/15 text-danger px-3 py-1.5 rounded-lg hover:bg-danger/20 transition-colors">Retry</button>
           </div>
         )}
 
@@ -175,7 +175,7 @@ export default function ChefDashboard() {
             const colOrders = orders.filter(o => o.orderStatus === col.id).sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt));
             return (
               <div key={col.id} className={`w-80 flex flex-col rounded-2xl border ${col.bgColor} shadow-xl overflow-hidden`}>
-                <div className="px-5 py-4 border-b border-border/50 bg-surface-elevated/50 backdrop-blur flex justify-between items-center sticky top-0 z-10">
+                <div className="px-5 py-4 border-b border-border/50 bg-surface-muted backdrop-blur flex justify-between items-center sticky top-0 z-10">
                   <h2 className="font-bold text-text-primary text-lg capitalize">{col.title}</h2>
                   <span className="bg-background text-text-secondary text-xs font-bold px-2.5 py-1 rounded-full border border-border">
                     {colOrders.length}
@@ -218,7 +218,7 @@ export default function ChefDashboard() {
                               </div>
                             </div>
 
-                            <div className="space-y-2 mb-4 bg-background/50 rounded-lg p-3 border border-border/50">
+                            <div className="space-y-2 mb-4 bg-surface/90 rounded-lg p-3 border border-border/50">
                               {order.items.map((item, i) => (
                                 <div key={i} className="flex justify-between items-start text-sm">
                                   <div className="flex gap-2 font-medium text-text-primary">
@@ -230,14 +230,14 @@ export default function ChefDashboard() {
                             </div>
 
                             {order.customerNote && (
-                              <div className="mb-4 text-xs bg-yellow-500/10 border border-yellow-500/20 text-yellow-600/90 dark:text-yellow-400 p-2.5 rounded-lg font-medium italic">
+                              <div className="mb-4 text-xs bg-warning-soft border border-warning/25 text-warning dark:text-warning p-2.5 rounded-lg font-medium italic">
                                 "{order.customerNote}"
                               </div>
                             )}
 
                             <div className="flex items-center justify-between mt-4">
                               <div className="text-xs text-text-muted font-medium">
-                                {order.paymentMethod === 'online' ? 'Online • Paid' : 'Cash'}
+                                {order.paymentMethod === 'online' ? 'Online • Paid' : 'Counter'}
                               </div>
                               {action && (
                                 <button

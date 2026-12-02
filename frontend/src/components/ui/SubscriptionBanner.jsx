@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { AlertTriangle, Clock, Ban, X } from 'lucide-react';
 import api from '../../api/axios';
+import { cn } from '../../utils/cn';
 
 export default function SubscriptionBanner() {
   const navigate = useNavigate();
@@ -19,7 +20,6 @@ export default function SubscriptionBanner() {
 
   useEffect(() => { fetchStatus(); }, [fetchStatus]);
 
-  // Listen for payment updates
   useEffect(() => {
     const handler = () => fetchStatus();
     window.addEventListener('socket:subscription-payment-updated', handler);
@@ -29,36 +29,27 @@ export default function SubscriptionBanner() {
   if (!subscription || dismissed) return null;
   if (subscription.status === 'active' && subscription.paymentStatus === 'paid') return null;
 
-  const { status, paymentStatus, graceDaysRemaining, nextDueDate, isRestricted, isGrace } = subscription;
+  const { paymentStatus, graceDaysRemaining, isRestricted, isGrace } = subscription;
 
-  // Build banner based on state
-  let bgColor, borderColor, textColor, Icon, message, actionLabel;
+  let tone, Icon, message, actionLabel;
 
   if (isRestricted) {
-    bgColor = 'bg-red-500/10';
-    borderColor = 'border-red-500/30';
-    textColor = 'text-red-400';
+    tone = 'bg-danger-soft text-danger border-[#FBD5D5]';
     Icon = Ban;
     message = 'Your subscription is restricted due to an overdue payment. Complete payment to restore ordering and management features.';
     actionLabel = 'Pay Now';
   } else if (isGrace) {
-    bgColor = 'bg-yellow-500/10';
-    borderColor = 'border-yellow-500/30';
-    textColor = 'text-yellow-400';
+    tone = 'bg-warning-soft text-warning border-[#FDE7BE]';
     Icon = Clock;
     message = `Your subscription payment is overdue. You have ${graceDaysRemaining ?? '?'} days remaining before account restrictions.`;
     actionLabel = 'Pay Now';
   } else if (paymentStatus === 'overdue') {
-    bgColor = 'bg-yellow-500/10';
-    borderColor = 'border-yellow-500/30';
-    textColor = 'text-yellow-400';
+    tone = 'bg-warning-soft text-warning border-[#FDE7BE]';
     Icon = AlertTriangle;
     message = 'Your subscription payment is overdue.';
     actionLabel = 'Pay Now';
   } else if (paymentStatus === 'pending') {
-    bgColor = 'bg-primary/10';
-    borderColor = 'border-primary/30';
-    textColor = 'text-primary';
+    tone = 'bg-info-soft text-info border-[#D6E6FF]';
     Icon = AlertTriangle;
     message = 'Subscription payment pending.';
     actionLabel = 'View Billing';
@@ -67,17 +58,21 @@ export default function SubscriptionBanner() {
   }
 
   return (
-    <div className={`flex items-center gap-3 px-4 py-3 border ${bgColor} ${borderColor} rounded-xl mb-4`}>
-      <Icon className={`w-5 h-5 ${textColor} shrink-0`} />
-      <p className={`text-sm ${textColor} flex-1`}>{message}</p>
+    <div className={cn('mb-1 flex items-center gap-3 rounded-xl border px-4 py-3', tone)}>
+      <Icon className="h-5 w-5 shrink-0" />
+      <p className="flex-1 text-[13px] font-medium">{message}</p>
       <button
         onClick={() => navigate('/vendor/billing')}
-        className={`px-3 py-1.5 rounded-lg text-xs font-bold ${textColor} bg-surface-elevated/50 hover:bg-surface-elevated transition-colors whitespace-nowrap`}
+        className="whitespace-nowrap rounded-lg bg-white px-3 py-1.5 text-xs font-semibold text-text-primary shadow-[0_1px_2px_rgba(17,24,39,0.06)] ring-1 ring-black/5 transition-colors hover:bg-surface-muted"
       >
         {actionLabel}
       </button>
-      <button onClick={() => setDismissed(true)} className="p-1 hover:bg-surface-elevated rounded-lg transition-colors">
-        <X className="w-3.5 h-3.5 text-text-muted" />
+      <button
+        onClick={() => setDismissed(true)}
+        className="rounded-md p-1 opacity-60 transition-opacity hover:bg-white/60 hover:opacity-100"
+        aria-label="Dismiss"
+      >
+        <X className="h-3.5 w-3.5" />
       </button>
     </div>
   );

@@ -212,110 +212,75 @@ export default function Dashboard() {
   });
 
   return (
-    <div className="space-y-8 relative">
-      {/* Subtle warm ambient light behind hero */}
-      <div className="absolute -top-10 left-1/2 -translate-x-1/2 w-[600px] h-64 bg-primary/10 rounded-full blur-[80px] pointer-events-none" />
-
-      {/* Premium Hero Section */}
+    <div className="space-y-5">
+      {/* Page header */}
       <motion.div
-        initial={{ opacity: 0, y: 20 }}
+        initial={{ opacity: 0, y: 8 }}
         animate={{ opacity: 1, y: 0 }}
-        transition={{
-          duration: 0.6,
-          ease: [0.16, 1, 0.3, 1],
-        }}
-        className="flex flex-col md:flex-row md:items-end justify-between gap-6 relative z-10"
+        transition={{ duration: 0.3 }}
+        className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between"
       >
         <div>
-          <div className="flex items-center gap-3 mb-2">
-            <span className="flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-success/10 border border-success/20 text-success text-[10px] font-bold tracking-widest uppercase">
-              <span className="w-1.5 h-1.5 rounded-full bg-success animate-pulse shadow-[0_0_8px_rgba(16,185,129,0.5)]"></span>
+          <div className="flex items-center gap-2.5">
+            <h1 className="text-[24px] font-bold leading-tight tracking-tight text-text-primary">Overview</h1>
+            <span className="pill pill-success">
+              <span className="h-1.5 w-1.5 rounded-full bg-success animate-pulse" />
               Live
             </span>
-            <span className="text-sm font-medium text-text-secondary">
-              {today}
-            </span>
           </div>
-          <h1 className="text-4xl font-bold tracking-tight text-text-primary leading-tight">
-            Good evening, <br />
-            <span className="text-primary">{restaurantName}</span>
-          </h1>
-          <p className="text-text-secondary mt-2 text-lg">
-            Your restaurant is running smoothly.
+          <p className="mt-1 text-sm text-text-secondary">
+            <span className="font-medium text-text-body">{restaurantName}</span> · {today}
           </p>
         </div>
 
-        <div className="flex items-center gap-3">
-          <Button
-            onClick={handleNewOrderClick}
-            className="shrink-0 gap-2 h-12 px-6 rounded-xl shadow-lg shadow-primary/20 hover:scale-[0.97] transition-all"
-            variant="primary"
-          >
-            <Plus className="w-5 h-5" />
-            <span className="font-semibold text-base">New Order</span>
-          </Button>
-        </div>
+        <Button
+          onClick={handleNewOrderClick}
+          className="shrink-0 shadow-primary-soft"
+          size="lg"
+          variant="primary"
+        >
+          <Plus className="h-4 w-4" />
+          New Order
+        </Button>
       </motion.div>
 
-      {/* Restaurant Health Strip */}
-      <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{
-          duration: 0.6,
-          delay: 0.2,
-          ease: [0.16, 1, 0.3, 1],
-        }}
-        className="flex flex-wrap items-center gap-x-8 gap-y-4 px-6 py-4 rounded-2xl bg-surface/80 border border-border backdrop-blur-sm relative z-10"
-      >
-        <span className="text-xs font-bold text-text-muted uppercase tracking-wider">
-          System Status
-        </span>
-        <div className="w-px h-6 bg-border hidden sm:block" />
-        <div className="flex items-center gap-2">
-          <span className="text-sm font-medium text-text-secondary">
-            Kitchen
-          </span>
-          <span className="flex items-center gap-1.5 text-sm font-semibold text-text-primary">
-            <span className="w-2 h-2 rounded-full bg-success animate-pulse" />{" "}
-            Online
+      {/* System status strip */}
+      <div className="flex flex-wrap items-center gap-x-6 gap-y-3 rounded-xl border border-border bg-surface px-5 py-3.5 shadow-card">
+        <span className="section-label">System status</span>
+        <div className="hidden h-5 w-px bg-border sm:block" />
+        <div className="flex items-center gap-2 text-[13px]">
+          <span className="text-text-secondary">Kitchen</span>
+          <span className="inline-flex items-center gap-1.5 font-semibold text-text-primary">
+            <span className="h-2 w-2 rounded-full bg-success" /> Online
           </span>
         </div>
-        <div className="flex items-center gap-2">
-          <span className="text-sm font-medium text-text-secondary">
-            QR Ordering
-          </span>
-          <span className="flex items-center gap-1.5 text-sm font-semibold text-text-primary">
-            <span className="w-2 h-2 rounded-full bg-success animate-pulse" />{" "}
-            Active
+        <div className="flex items-center gap-2 text-[13px]">
+          <span className="text-text-secondary">QR ordering</span>
+          <span className="inline-flex items-center gap-1.5 font-semibold text-text-primary">
+            <span className="h-2 w-2 rounded-full bg-success" /> Active
           </span>
         </div>
-        <div className="flex items-center gap-2">
-          <span className="text-sm font-medium text-text-secondary">
-            Payments
-          </span>
-          <span className="flex items-center gap-1.5 text-sm font-semibold text-text-primary">
-            <span className="w-2 h-2 rounded-full bg-success animate-pulse" />{" "}
-            Active
+        <div className="flex items-center gap-2 text-[13px]">
+          <span className="text-text-secondary">Payments</span>
+          <span className="inline-flex items-center gap-1.5 font-semibold text-text-primary">
+            <span className="h-2 w-2 rounded-full bg-success" /> Active
           </span>
         </div>
-        <div className="flex items-center gap-2 ml-auto">
-          <span className="text-sm font-medium text-text-secondary">Menu</span>
-          <span className="text-sm font-semibold text-text-primary text-right">
+        <div className="ml-auto flex items-center gap-2 text-[13px]">
+          <span className="text-text-secondary">Menu</span>
+          <span className="font-semibold text-text-primary">
             {summary.availableItems ?? 0}
-            <span className="text-text-muted">
-              /{summary.totalActiveItems ?? 0} Available
-            </span>
+            <span className="font-medium text-text-muted"> / {summary.totalActiveItems ?? 0} available</span>
           </span>
         </div>
-      </motion.div>
+      </div>
 
       {/* Metrics Row */}
       <motion.div
         variants={container}
         initial="hidden"
         animate="show"
-        className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 lg:gap-6 relative z-10"
+        className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4"
       >
         <MetricCard
           type="orders"
@@ -353,7 +318,7 @@ export default function Dashboard() {
       </motion.div>
 
       {/* Main Content Grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 lg:gap-6">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
         <RevenueChart data={chartData} filter={chartFilter} onFilterChange={setChartFilter} />
         <div className="lg:col-span-1">
           <LiveOrders orders={liveOrders} onViewAll={() => navigate('/vendor/orders')} />
@@ -361,7 +326,7 @@ export default function Dashboard() {
       </div>
 
       {/* Secondary Content Grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 lg:gap-6">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
         <div className="lg:col-span-2">
           <PopularItems items={popularItems} />
         </div>
@@ -482,7 +447,7 @@ export default function Dashboard() {
             <div className="flex items-center gap-2">
               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-surface-elevated text-text-secondary border border-border">
                 {activeOrder.paymentMethod === 'online' ? <CreditCard className="w-3 h-3" /> : <Banknote className="w-3 h-3" />}
-                {activeOrder.paymentMethod === 'online' ? 'Online' : 'Cash'}
+                {activeOrder.paymentMethod === 'online' ? 'Online' : 'Counter'}
               </span>
               <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold border ${
                 activeOrder.paymentStatus === 'paid' ? 'bg-success/10 text-success border-success/20' : 'bg-primary/10 text-primary border-primary/20'
@@ -508,7 +473,7 @@ export default function Dashboard() {
               </button>
               <button
                 onClick={handleViewOrder}
-                className="flex-1 py-2.5 rounded-xl text-sm font-semibold bg-primary text-background hover:bg-primary-hover transition-colors"
+                className="flex-1 py-2.5 rounded-xl text-sm font-semibold bg-primary text-white hover:bg-primary-hover transition-colors"
               >
                 View Order
               </button>

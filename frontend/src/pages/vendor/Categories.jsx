@@ -130,12 +130,12 @@ export default function Categories() {
             disabled={isAtLimit('categories') || isRestricted}>
             <Plus className="w-4 h-4" /> Add Category
           </Button>
-          {isAtLimit('categories') && <span className="text-[10px] text-red-400 font-medium">Category limit reached ({getUsage('categories').current}/{getUsage('categories').limit})</span>}
+          {isAtLimit('categories') && <span className="text-[10px] text-danger font-medium">Category limit reached ({getUsage('categories').current}/{getUsage('categories').limit})</span>}
         </div>
       </div>
 
       {fetchError && (
-        <div className="rounded-xl border border-red-500/20 bg-red-500/10 p-4 text-red-400 text-sm">
+        <div className="rounded-xl border border-danger/20 bg-danger-soft p-4 text-danger text-sm">
           {fetchError}
         </div>
       )}
@@ -157,7 +157,7 @@ export default function Categories() {
             >
               <Card className="h-full border-border/50 hover:border-primary/30 transition-colors group">
                 <CardContent className="p-0">
-                  <div className="h-32 bg-surface-elevated flex items-center justify-center relative overflow-hidden group-hover:bg-surface-elevated/80 transition-colors">
+                  <div className="h-32 bg-surface-elevated flex items-center justify-center relative overflow-hidden group-hover:bg-surface-muted transition-colors">
                     <img
                       src={getCategoryImage(cat)}
                       alt={cat.name}
@@ -167,7 +167,7 @@ export default function Categories() {
                       }}
                     />
                     <div className="absolute top-2 right-2 flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                      <button onClick={() => openModal(cat)} className="p-1.5 rounded-md bg-background/80 text-text-secondary hover:text-primary backdrop-blur-sm">
+                      <button onClick={() => openModal(cat)} className="p-1.5 rounded-md bg-surface/90 text-text-secondary hover:text-primary backdrop-blur-sm">
                         <Edit2 className="w-3.5 h-3.5" />
                       </button>
                     </div>
@@ -194,7 +194,7 @@ export default function Categories() {
       <Modal isOpen={isModalOpen} onClose={() => setIsModalOpen(false)} title={editingCat ? 'Edit Category' : 'Add Category'}>
         <form onSubmit={handleSubmit} className="space-y-4">
           {error && (
-            <div className="p-3 bg-red-500/10 border border-red-500/20 rounded-lg text-red-500 text-sm">{error}</div>
+            <div className="p-3 bg-danger-soft border border-danger/20 rounded-lg text-danger text-sm">{error}</div>
           )}
           <div className="space-y-1.5">
             <label className="text-sm font-medium text-text-primary">Name</label>

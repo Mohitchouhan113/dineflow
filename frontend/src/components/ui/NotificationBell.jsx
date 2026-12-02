@@ -1,7 +1,8 @@
 import React, { useState, useRef, useEffect } from "react";
-import { Bell, Check, CheckCheck, X, ShoppingBag, CreditCard, ArrowUpRight } from "lucide-react";
+import { Bell, CheckCheck, X, ShoppingBag, CreditCard, ArrowUpRight } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useSocket } from "../../context/SocketContext";
+import { cn } from "../../utils/cn";
 
 function formatNotifTime(dateStr) {
   if (!dateStr) return "";
@@ -19,24 +20,24 @@ function formatNotifTime(dateStr) {
 function getNotifIcon(type) {
   switch (type) {
     case "new-order":
-      return <ShoppingBag className="w-4 h-4" />;
+      return <ShoppingBag className="h-4 w-4" />;
     case "payment-status-updated":
-      return <CreditCard className="w-4 h-4" />;
+      return <CreditCard className="h-4 w-4" />;
     default:
-      return <ArrowUpRight className="w-4 h-4" />;
+      return <ArrowUpRight className="h-4 w-4" />;
   }
 }
 
-function getNotifColor(type) {
+function getNotifTone(type) {
   switch (type) {
     case "new-order":
-      return "bg-primary/10 text-primary border-primary/20";
+      return "bg-primary-soft text-primary";
     case "order-status-updated":
-      return "bg-blue-500/10 text-blue-400 border-blue-500/20";
+      return "bg-info-soft text-info";
     case "payment-status-updated":
-      return "bg-success/10 text-success border-success/20";
+      return "bg-success-soft text-success";
     default:
-      return "bg-surface-elevated text-text-secondary border-border";
+      return "bg-surface-subtle text-text-secondary";
   }
 }
 
@@ -45,112 +46,98 @@ export default function NotificationBell() {
   const [isOpen, setIsOpen] = useState(false);
   const dropdownRef = useRef(null);
 
-  // Close on outside click
   useEffect(() => {
     function handleClick(e) {
-      if (dropdownRef.current && !dropdownRef.current.contains(e.target)) {
-        setIsOpen(false);
-      }
+      if (dropdownRef.current && !dropdownRef.current.contains(e.target)) setIsOpen(false);
     }
-    if (isOpen) {
-      document.addEventListener("mousedown", handleClick);
-    }
+    if (isOpen) document.addEventListener("mousedown", handleClick);
     return () => document.removeEventListener("mousedown", handleClick);
   }, [isOpen]);
 
   return (
     <div className="relative" ref={dropdownRef}>
-      {/* Bell Button */}
       <button
         onClick={() => setIsOpen(!isOpen)}
-        className="relative p-2.5 text-text-secondary hover:text-text-primary bg-surface/50 hover:bg-surface-elevated border border-border/50 rounded-xl transition-all group"
+        className={cn(
+          "relative flex h-9 w-9 items-center justify-center rounded-lg border transition-colors",
+          isOpen ? "border-border bg-surface-muted text-text-primary" : "border-border bg-surface text-text-secondary hover:bg-surface-muted hover:text-text-primary"
+        )}
+        aria-label="Notifications"
       >
-        <Bell className="w-5 h-5 group-hover:animate-bounce-subtle" />
+        <Bell className="h-[18px] w-[18px]" />
         {unreadCount > 0 && (
-          <motion.span
-            initial={{ scale: 0 }}
-            animate={{ scale: 1 }}
-            className="absolute -top-1 -right-1 min-w-[20px] h-5 flex items-center justify-center rounded-full bg-primary text-background text-[10px] font-bold px-1 ring-2 ring-background"
-          >
-            {unreadCount > 99 ? "99+" : unreadCount}
-          </motion.span>
+          <span className="absolute right-1.5 top-1.5 flex h-2 w-2">
+            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-danger opacity-60" />
+            <span className="relative inline-flex h-2 w-2 rounded-full bg-danger ring-2 ring-white" />
+          </span>
         )}
       </button>
 
-      {/* Dropdown Panel */}
       <AnimatePresence>
         {isOpen && (
           <motion.div
-            initial={{ opacity: 0, y: -8, scale: 0.95 }}
+            initial={{ opacity: 0, y: -6, scale: 0.98 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: -8, scale: 0.95 }}
-            transition={{ duration: 0.15 }}
-            className="absolute right-0 top-full mt-2 w-80 sm:w-96 bg-surface-higher border border-border/50 rounded-2xl shadow-2xl shadow-black/40 overflow-hidden z-50"
+            exit={{ opacity: 0, y: -6, scale: 0.98 }}
+            transition={{ duration: 0.14 }}
+            className="absolute right-0 top-full z-50 mt-2 w-[min(92vw,360px)] overflow-hidden rounded-xl border border-border bg-surface shadow-popover"
           >
-            {/* Header */}
-            <div className="flex items-center justify-between px-4 py-3 border-b border-border/50">
-              <h3 className="text-sm font-bold text-text-primary">Notifications</h3>
+            <div className="flex items-center justify-between border-b border-border px-4 py-3">
               <div className="flex items-center gap-2">
+                <h3 className="text-sm font-bold text-text-primary">Notifications</h3>
                 {unreadCount > 0 && (
-                  <button
-                    onClick={markAllAsRead}
-                    className="flex items-center gap-1 text-[11px] font-medium text-primary hover:text-primary-hover transition-colors"
-                  >
-                    <CheckCheck className="w-3.5 h-3.5" />
-                    Mark all read
-                  </button>
+                  <span className="pill pill-brand !px-2 !py-0.5 !text-[10px]">{unreadCount} new</span>
                 )}
               </div>
+              {unreadCount > 0 && (
+                <button
+                  onClick={markAllAsRead}
+                  className="flex items-center gap-1 text-[11px] font-semibold text-primary transition-colors hover:text-primary-hover"
+                >
+                  <CheckCheck className="h-3.5 w-3.5" />
+                  Mark all read
+                </button>
+              )}
             </div>
 
-            {/* Notification List */}
-            <div className="max-h-[400px] overflow-y-auto custom-scrollbar">
+            <div className="max-h-[380px] overflow-y-auto">
               {notifications.length === 0 ? (
-                <div className="py-10 text-center">
-                  <Bell className="w-8 h-8 text-text-muted mx-auto mb-2 opacity-30" />
-                  <p className="text-xs text-text-muted font-medium">No notifications yet</p>
+                <div className="py-12 text-center">
+                  <div className="mx-auto mb-3 flex h-10 w-10 items-center justify-center rounded-xl bg-surface-muted">
+                    <Bell className="h-5 w-5 text-text-muted" />
+                  </div>
+                  <p className="text-xs font-medium text-text-secondary">You're all caught up</p>
+                  <p className="mt-0.5 text-[11px] text-text-muted">New orders will appear here.</p>
                 </div>
               ) : (
                 notifications.map((notif) => (
                   <div
                     key={notif.id}
-                    className={`flex items-start gap-3 px-4 py-3 border-b border-border/30 transition-colors ${
-                      notif.read ? "opacity-60" : "bg-surface-elevated/30"
-                    }`}
+                    className={cn(
+                      "flex cursor-pointer items-start gap-3 border-b border-[#F3F4F6] px-4 py-3 transition-colors last:border-0 hover:bg-surface-muted",
+                      !notif.read && "bg-primary-soft/40"
+                    )}
                     onClick={() => markAsRead(notif.id)}
                   >
-                    {/* Icon */}
-                    <div
-                      className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 border ${getNotifColor(
-                        notif.type
-                      )}`}
-                    >
+                    <div className={cn("flex h-8 w-8 shrink-0 items-center justify-center rounded-lg", getNotifTone(notif.type))}>
                       {getNotifIcon(notif.type)}
                     </div>
 
-                    {/* Content */}
-                    <div className="flex-1 min-w-0">
+                    <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-2">
-                        <span className="text-xs font-bold text-text-primary">{notif.title}</span>
-                        {!notif.read && (
-                          <span className="w-1.5 h-1.5 rounded-full bg-primary shrink-0" />
-                        )}
+                        <span className="text-xs font-semibold text-text-primary">{notif.title}</span>
+                        {!notif.read && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-primary" />}
                       </div>
-                      <p className="text-[11px] text-text-secondary mt-0.5 truncate">{notif.message}</p>
-                      <span className="text-[10px] text-text-muted mt-1 block">
-                        {formatNotifTime(notif.createdAt)}
-                      </span>
+                      <p className="mt-0.5 truncate text-[11.5px] text-text-secondary">{notif.message}</p>
+                      <span className="mt-1 block text-[10.5px] text-text-muted">{formatNotifTime(notif.createdAt)}</span>
                     </div>
 
-                    {/* Close */}
                     <button
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        clearNotification(notif.id);
-                      }}
-                      className="p-1 text-text-muted hover:text-text-primary transition-colors shrink-0"
+                      onClick={(e) => { e.stopPropagation(); clearNotification(notif.id); }}
+                      className="shrink-0 rounded p-1 text-text-muted transition-colors hover:bg-surface-subtle hover:text-text-primary"
+                      aria-label="Dismiss notification"
                     >
-                      <X className="w-3 h-3" />
+                      <X className="h-3 w-3" />
                     </button>
                   </div>
                 ))

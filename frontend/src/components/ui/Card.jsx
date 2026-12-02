@@ -3,22 +3,21 @@ import { cn } from '../../utils/cn';
 
 export function Card({ className, children, ...props }) {
   return (
-    <div 
+    <div
       className={cn(
-        "rounded-2xl border border-border bg-surface text-text-primary shadow-lg shadow-black/20 overflow-hidden relative",
+        "rounded-xl border border-border bg-surface text-text-primary shadow-card transition-shadow",
         className
-      )} 
+      )}
       {...props}
     >
-      <div className="absolute inset-0 bg-gradient-to-br from-white/[0.02] to-transparent pointer-events-none" />
-      <div className="relative z-10">{children}</div>
+      {children}
     </div>
   );
 }
 
 export function CardHeader({ className, children, ...props }) {
   return (
-    <div className={cn("flex flex-col space-y-1.5 p-6", className)} {...props}>
+    <div className={cn("flex flex-col gap-1 px-5 pt-5 pb-4", className)} {...props}>
       {children}
     </div>
   );
@@ -26,7 +25,7 @@ export function CardHeader({ className, children, ...props }) {
 
 export function CardTitle({ className, children, ...props }) {
   return (
-    <h3 className={cn("font-semibold leading-none tracking-tight", className)} {...props}>
+    <h3 className={cn("text-base font-semibold text-text-primary leading-tight", className)} {...props}>
       {children}
     </h3>
   );
@@ -34,7 +33,15 @@ export function CardTitle({ className, children, ...props }) {
 
 export function CardContent({ className, children, ...props }) {
   return (
-    <div className={cn("p-6 pt-0", className)} {...props}>
+    <div className={cn("px-5 pb-5", className)} {...props}>
+      {children}
+    </div>
+  );
+}
+
+export function CardFooter({ className, children, ...props }) {
+  return (
+    <div className={cn("px-5 py-4 border-t border-border", className)} {...props}>
       {children}
     </div>
   );

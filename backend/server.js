@@ -117,9 +117,21 @@ io.on("connection", (socket) => {
   });
 });
 
-const PORT = process.env.PORT || 5000;
+// PORT=0 (or a non-numeric value) would bind a random port and silently break
+// every client that expects 5000, so fall back to 5000 in that case.
+const parsedPort = Number.parseInt(process.env.PORT, 10);
+const PORT = Number.isInteger(parsedPort) && parsedPort > 0 ? parsedPort : 5000;
+
+if (String(process.env.PORT || "") !== String(PORT)) {
+  console.warn(
+    `[server] Ignoring invalid PORT=${JSON.stringify(process.env.PORT)} — using ${PORT}`
+  );
+}
 
 httpServer.listen(PORT, () => {
-  console.log(`Server running on port ${PORT}`);
+  const address = httpServer.address();
+  console.log(
+    `Server running on http://127.0.0.1:${typeof address === "object" && address ? address.port : PORT}`
+  );
   console.log(`Socket.IO ready`);
 });

@@ -5,6 +5,11 @@ import Razorpay from "razorpay";
 import Order from "../models/Order.js";
 import Vendor from "../models/Vendor.js";
 import razorpay from "../config/razorpay.js";
+import {
+  emitTableUpdate,
+  freeTable,
+  syncTableStatus,
+} from "../utils/tableOccupancy.js";
 
 // ==============================
 // HELPER: Get Razorpay instance
@@ -227,6 +232,16 @@ export const verifyRazorpayPayment = async (
 
     await order.save();
 
+    // Free the table automatically only when the vendor opted in; otherwise it
+    // stays occupied until the meal is done / the desk settles it.
+    const vendor = await Vendor.findById(order.vendorId).select(
+      "autoFreeTableOnOnlinePayment"
+    );
+
+    const table = vendor?.autoFreeTableOnOnlinePayment
+      ? await freeTable(order.tableId)
+      : await syncTableStatus(order.tableId);
+
     res.status(200).json({
       success: true,
       message: "Payment verified successfully",
@@ -238,6 +253,8 @@ export const verifyRazorpayPayment = async (
         razorpayPaymentId:
           order.razorpayPaymentId,
       },
+
+      table,
     });
 
     // Emit payment-status-updated event via Socket.IO
@@ -250,8 +267,11 @@ export const verifyRazorpayPayment = async (
           orderNumber: `ORD-${order._id.toString().slice(-4).toUpperCase()}`,
           vendorId: order.vendorId,
           paymentStatus: order.paymentStatus,
+          tableId: String(order.tableId),
+          tableStatus: table?.status,
           updatedAt: order.updatedAt,
         });
+        emitTableUpdate(io, order.vendorId, table);
       }
     } catch (e) {
       console.error("Socket emit payment-status-updated error:", e);

@@ -30,8 +30,8 @@ function formatDate(d) {
 
 function statusColor(s) {
   if (s === 'paid') return 'text-success bg-success/10 border-success/20';
-  if (s === 'overdue') return 'text-red-400 bg-red-500/10 border-red-500/20';
-  return 'text-yellow-400 bg-yellow-500/10 border-yellow-500/20';
+  if (s === 'overdue') return 'text-danger bg-danger-soft border-danger/20';
+  return 'text-warning bg-warning-soft border-warning/25';
 }
 
 export default function Billing() {
@@ -113,7 +113,7 @@ export default function Billing() {
           setPaying(false);
         },
         prefill: { name: '', email: '' },
-        theme: { color: '#f59e0b' },
+        theme: { color: '#5B4CE6' },
         modal: {
           ondismiss: function () {
             setPaying(false);
@@ -165,7 +165,7 @@ export default function Billing() {
             style={{
               background: toast.type === 'success' ? 'rgba(34,197,94,0.15)' : 'rgba(239,68,68,0.15)',
               borderColor: toast.type === 'success' ? 'rgba(34,197,94,0.3)' : 'rgba(239,68,68,0.3)',
-              color: toast.type === 'success' ? '#4ade80' : '#f87171'
+              color: toast.type === 'success' ? '#059669' : '#DC2626'
             }}>
             {toast.message}
           </motion.div>
@@ -211,7 +211,7 @@ export default function Billing() {
               </div>
               {canPay && billing.amount > 0 && (
                 <Button onClick={handlePayNow} disabled={paying}
-                  className="bg-primary hover:bg-primary-hover text-background font-bold gap-2 min-w-[140px]">
+                  className="bg-primary hover:bg-primary-hover text-white font-bold gap-2 min-w-[140px]">
                   {paying ? (
                     <span className="flex items-center gap-2">
                       <span className="w-4 h-4 border-2 border-background/30 border-t-background rounded-full animate-spin" />
@@ -256,7 +256,7 @@ export default function Billing() {
           <CardContent className="p-4">
             <p className="text-xs text-text-muted mb-1">Next Due</p>
             <p className="text-lg font-bold text-text-primary">{formatDate(billing.nextDueDate)}</p>
-            <p className={"text-xs mt-0.5 font-medium " + (billing.paymentStatus === 'overdue' ? 'text-red-400' : 'text-text-muted')}>
+            <p className={"text-xs mt-0.5 font-medium " + (billing.paymentStatus === 'overdue' ? 'text-danger' : 'text-text-muted')}>
               {billing.paymentStatus === 'overdue' ? 'Payment overdue' : billing.paymentStatus === 'paid' ? 'Up to date' : 'Due soon'}
             </p>
           </CardContent>
@@ -276,10 +276,10 @@ export default function Billing() {
                 </div>
               </div>
               {subscription.isGrace && subscription.graceDaysRemaining != null && (
-                <span className="text-xs font-bold text-yellow-400">{subscription.graceDaysRemaining} days left</span>
+                <span className="text-xs font-bold text-warning">{subscription.graceDaysRemaining} days left</span>
               )}
               {subscription.isRestricted && (
-                <span className="text-xs font-bold text-red-400">Restricted</span>
+                <span className="text-xs font-bold text-danger">Restricted</span>
               )}
             </div>
           </CardContent>
@@ -299,17 +299,17 @@ export default function Billing() {
                   <div key={resource} className="space-y-1.5">
                     <div className="flex items-center justify-between text-xs">
                       <span className="text-text-secondary capitalize">{resource.replace(/([A-Z])/g, ' $1')}</span>
-                      <span className={`font-bold ${atLimit ? 'text-red-400' : 'text-text-primary'}`}>
+                      <span className={`font-bold ${atLimit ? 'text-danger' : 'text-text-primary'}`}>
                         {current} / {limit === null ? '∞' : limit}
                       </span>
                     </div>
-                    <div className="h-1.5 bg-surface-elevated/50 rounded-full overflow-hidden">
+                    <div className="h-1.5 bg-surface-muted rounded-full overflow-hidden">
                       <div
                         className={`h-full rounded-full transition-all ${atLimit ? 'bg-red-500' : pct > 80 ? 'bg-yellow-500' : 'bg-primary'}`}
                         style={{ width: limit === null ? '10%' : `${pct}%` }}
                       />
                     </div>
-                    {atLimit && <p className="text-[10px] text-red-400 font-medium">Limit reached</p>}
+                    {atLimit && <p className="text-[10px] text-danger font-medium">Limit reached</p>}
                   </div>
                 );
               })}
@@ -351,7 +351,7 @@ export default function Billing() {
                 </thead>
                 <tbody>
                   {history.map((h) => (
-                    <tr key={h._id} className="border-b border-border/20 hover:bg-surface-elevated/30 transition-colors">
+                    <tr key={h._id} className="border-b border-border/20 hover:bg-surface-muted transition-colors">
                       <td className="px-6 py-3 text-text-primary">{formatDate(h.paidAt || h.createdAt)}</td>
                       <td className="px-4 py-3">
                         <span className="px-2 py-0.5 rounded-full bg-primary/10 text-primary text-xs font-semibold uppercase">
@@ -364,7 +364,7 @@ export default function Billing() {
                         <span className="text-xs text-text-secondary capitalize">{h.paymentMethod}</span>
                       </td>
                       <td className="px-4 py-3">
-                        <span className={"inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold border " + (h.status === 'paid' ? 'text-success bg-success/10 border-success/20' : h.status === 'failed' ? 'text-red-400 bg-red-500/10 border-red-500/20' : 'text-yellow-400 bg-yellow-500/10 border-yellow-500/20')}>
+                        <span className={"inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold border " + (h.status === 'paid' ? 'text-success bg-success/10 border-success/20' : h.status === 'failed' ? 'text-danger bg-danger-soft border-danger/20' : 'text-warning bg-warning-soft border-warning/25')}>
                           {h.status}
                         </span>
                       </td>

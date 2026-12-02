@@ -46,7 +46,7 @@ export default function AdminPayments() {
     <div className="space-y-6">
       <div><h1 className="text-2xl font-bold text-text-primary">Subscription Payments</h1><p className="text-text-secondary text-sm">Manage vendor subscription payment status.</p></div>
       <div className="flex gap-2 flex-wrap">
-        {[{k:'all',l:'All'},{k:'paid',l:'Paid',c:'text-success'},{k:'pending',l:'Pending',c:'text-yellow-400'},{k:'overdue',l:'Overdue',c:'text-red-400'}].map(f=>(
+        {[{k:'all',l:'All'},{k:'paid',l:'Paid',c:'text-success'},{k:'pending',l:'Pending',c:'text-warning'},{k:'overdue',l:'Overdue',c:'text-danger'}].map(f=>(
           <button key={f.k} onClick={()=>setFilter(f.k)} className={"px-4 py-2 rounded-xl text-sm font-semibold border transition-colors "+(filter===f.k?"bg-surface-higher border-primary/30 text-primary":"border-border/50 text-text-secondary hover:text-text-primary")}>{f.l} ({stats[f.k]||0})</button>
         ))}
       </div>
@@ -59,19 +59,19 @@ export default function AdminPayments() {
               </tr></thead>
               <tbody className="divide-y divide-border/30">
                 {filtered.length===0?<tr><td colSpan={8} className="py-8 text-center text-text-muted">No payments found</td></tr>:filtered.map((p,i)=>(
-                  <tr key={i} className="hover:bg-surface-elevated/30 transition-colors">
+                  <tr key={i} className="hover:bg-surface-muted transition-colors">
                     <td className="py-3 font-medium text-text-primary">{p.restaurantName}</td>
                     <td className="py-3 text-text-secondary">{p.ownerName}</td>
                     <td className="py-3"><span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-primary/10 text-primary uppercase">{p.plan}</span></td>
                     <td className="py-3 text-text-primary">₹{p.amount.toLocaleString('en-IN')}</td>
                     <td className="py-3">
-                      <span className={"inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold "+(p.paymentStatus==='paid'?"bg-success/10 text-success":p.paymentStatus==='overdue'?"bg-red-500/10 text-red-400":"bg-yellow-500/10 text-yellow-400")}>
+                      <span className={"inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold "+(p.paymentStatus==='paid'?"bg-success/10 text-success":p.paymentStatus==='overdue'?"bg-danger-soft text-danger":"bg-warning-soft text-warning")}>
                         {p.paymentStatus==='paid'?<CheckCircle className="w-3 h-3"/>:p.paymentStatus==='overdue'?<AlertTriangle className="w-3 h-3"/>:<Clock className="w-3 h-3"/>}
                         {p.paymentStatus}
                       </span>
                     </td>
                     <td className="py-3">
-                      <span className={"text-[10px] font-bold px-2 py-0.5 rounded-full "+(p.subscriptionStatus==='restricted'?'bg-red-500/10 text-red-400':p.subscriptionStatus==='grace'?'bg-yellow-500/10 text-yellow-400':'bg-success/10 text-success')}>
+                      <span className={"text-[10px] font-bold px-2 py-0.5 rounded-full "+(p.subscriptionStatus==='restricted'?'bg-danger-soft text-danger':p.subscriptionStatus==='grace'?'bg-warning-soft text-warning':'bg-success/10 text-success')}>
                         {p.subscriptionStatus||'active'}
                       </span>
                     </td>
@@ -79,7 +79,7 @@ export default function AdminPayments() {
                     <td className="py-3">
                       <div className="flex gap-1">
                         {p.paymentStatus!=='paid'&&<Button onClick={()=>markPaid(p.vendorId)} disabled={updatingId===p.vendorId} variant="ghost" className="text-xs px-2 py-1 h-auto text-success hover:bg-success/10">{updatingId===p.vendorId?'...':'Mark Paid'}</Button>}
-                        {p.paymentStatus!=='overdue'&&p.paymentStatus!=='paid'&&<Button onClick={()=>markOverdue(p.vendorId)} disabled={updatingId===p.vendorId} variant="ghost" className="text-xs px-2 py-1 h-auto text-red-400 hover:bg-red-500/10">Overdue</Button>}
+                        {p.paymentStatus!=='overdue'&&p.paymentStatus!=='paid'&&<Button onClick={()=>markOverdue(p.vendorId)} disabled={updatingId===p.vendorId} variant="ghost" className="text-xs px-2 py-1 h-auto text-danger hover:bg-danger-soft">Overdue</Button>}
                       </div>
                     </td>
                   </tr>

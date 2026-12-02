@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { motion } from "framer-motion";
 import {
@@ -8,15 +8,48 @@ import {
   Copy,
   Power,
   ExternalLink,
+  Clock,
+  CreditCard,
+  Banknote,
+  CheckCircle2,
+  Loader2,
+  ReceiptText,
 } from "lucide-react";
 
-import { Card, CardContent } from "../../components/ui/Card";
 import { Button } from "../../components/ui/Button";
 import { Input } from "../../components/ui/Input";
 import { Modal } from "../../components/ui/Modal";
 import { showToast } from "../../components/ui/Toast";
 import api from "../../api/axios";
 import useSubscriptionLimits from '../../hooks/useSubscriptionLimits';
+
+// =========================================
+// HELPERS
+// =========================================
+const formatCurrency = (value) =>
+  `₹${Number(value || 0).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
+
+const formatDuration = (since) => {
+  if (!since) return "—";
+
+  const minutes = Math.max(
+    0,
+    Math.floor((Date.now() - new Date(since).getTime()) / 60000)
+  );
+
+  if (minutes < 60) return `${minutes}m`;
+
+  const hours = Math.floor(minutes / 60);
+  return `${hours}h ${minutes % 60}m`;
+};
+
+const formatTime = (value) =>
+  value
+    ? new Date(value).toLocaleTimeString("en-IN", {
+        hour: "numeric",
+        minute: "2-digit",
+      })
+    : "—";
 
 export default function Tables() {
   const { isAtLimit, getUsage, isRestricted } = useSubscriptionLimits();
@@ -38,16 +71,27 @@ export default function Tables() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState("");
 
+  // Occupied table drawer
+  const [activeTable, setActiveTable] = useState(null);
+  const [activeOrder, setActiveOrder] = useState(null);
+  const [drawerLoading, setDrawerLoading] = useState(false);
+  const [isSettling, setIsSettling] = useState(false);
+
+  // Re-render every 30s so dining durations stay fresh
+  const [, setTick] = useState(0);
+  useEffect(() => {
+    const id = setInterval(() => setTick((t) => t + 1), 30000);
+    return () => clearInterval(id);
+  }, []);
+
   // =========================================
   // GET ALL TABLES
   // =========================================
-  const fetchTables = async () => {
+  const fetchTables = useCallback(async (silent = false) => {
     try {
-      setIsLoading(true);
+      if (!silent) setIsLoading(true);
 
       const res = await api.get("/api/vendor/tables");
-
-      console.log("Tables API Response:", res.data);
 
       const tableList = Array.isArray(res.data)
         ? res.data
@@ -62,20 +106,45 @@ export default function Tables() {
         err.response?.data || err.message
       );
 
-      setTables([]);
-
-      showToast(
-        err.response?.data?.message || "Failed to load tables",
-        "error"
-      );
+      if (!silent) {
+        setTables([]);
+        showToast(
+          err.response?.data?.message || "Failed to load tables",
+          "error"
+        );
+      }
     } finally {
-      setIsLoading(false);
+      if (!silent) setIsLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
     fetchTables();
-  }, []);
+  }, [fetchTables]);
+
+  // =========================================
+  // REAL-TIME TABLE / ORDER SYNC
+  // =========================================
+  useEffect(() => {
+    const refresh = () => fetchTables(true);
+
+    const events = [
+      "socket:new-order",
+      "socket:table-updated",
+      "socket:payment-status-updated",
+      "socket:order-status-updated",
+    ];
+
+    events.forEach((event) => window.addEventListener(event, refresh));
+
+    // Safety net if the socket is disconnected
+    const interval = setInterval(refresh, 30000);
+
+    return () => {
+      events.forEach((event) => window.removeEventListener(event, refresh));
+      clearInterval(interval);
+    };
+  }, [fetchTables]);
 
   // =========================================
   // CREATE / UPDATE TABLE
@@ -204,6 +273,93 @@ export default function Tables() {
   };
 
   // =========================================
+  // TABLE ORDER DRAWER
+  // =========================================
+  const openTableOrder = async (table) => {
+    setActiveTable(table);
+    setActiveOrder(null);
+    setDrawerLoading(true);
+
+    try {
+      const res = await api.get(`/api/vendor/tables/${table._id}/active-order`);
+      setActiveOrder(res.data?.order || null);
+    } catch (err) {
+      console.error("Failed to load table order:", err);
+      showToast(
+        err.response?.data?.message || "Failed to load the table order",
+        "error"
+      );
+    } finally {
+      setDrawerLoading(false);
+    }
+  };
+
+  const closeDrawer = () => {
+    if (isSettling) return;
+    setActiveTable(null);
+    setActiveOrder(null);
+  };
+
+  const handleSettleTable = async () => {
+    const orderId = activeOrder?._id || activeTable?.activeOrder?._id;
+
+    if (!orderId) {
+      showToast("No open order found for this table", "error");
+      return;
+    }
+
+    try {
+      setIsSettling(true);
+
+      const res = await api.patch(
+        `/api/vendor/orders/${orderId}/payment-status`,
+        { paymentStatus: "paid" }
+      );
+
+      showToast(
+        res.data?.message || "Payment confirmed — table is now available",
+        "success"
+      );
+
+      setActiveTable(null);
+      setActiveOrder(null);
+      await fetchTables(true);
+    } catch (err) {
+      console.error("Settle table error:", err);
+      showToast(
+        err.response?.data?.message || "Failed to confirm payment",
+        "error"
+      );
+    } finally {
+      setIsSettling(false);
+    }
+  };
+
+  const handleFreeTable = async () => {
+    if (!activeTable) return;
+
+    try {
+      setIsSettling(true);
+
+      const res = await api.patch(`/api/vendor/tables/${activeTable._id}/free`);
+
+      showToast(res.data?.message || "Table is now available", "success");
+
+      setActiveTable(null);
+      setActiveOrder(null);
+      await fetchTables(true);
+    } catch (err) {
+      console.error("Free table error:", err);
+      showToast(
+        err.response?.data?.message || "Failed to free the table",
+        "error"
+      );
+    } finally {
+      setIsSettling(false);
+    }
+  };
+
+  // =========================================
   // GET CORRECT CUSTOMER MENU URL
   // =========================================
   const getMenuUrl = (table) => {
@@ -251,16 +407,16 @@ export default function Tables() {
   // =========================================
   // OPEN CUSTOMER MENU
   // =========================================
- const navigate = useNavigate();
+  const navigate = useNavigate();
 
-const handleOpenMenu = (table) => {
-  const url = getMenuUrl(table);
+  const handleOpenMenu = (table) => {
+    const url = getMenuUrl(table);
 
-  if (!url) return;
+    if (!url) return;
 
-  const parsedUrl = new URL(url);
-  navigate(parsedUrl.pathname, { state: { fromVendor: true } });
-};
+    const parsedUrl = new URL(url);
+    navigate(parsedUrl.pathname, { state: { fromVendor: true } });
+  };
 
   // =========================================
   // PRINT QR
@@ -288,9 +444,7 @@ const handleOpenMenu = (table) => {
           <title>DineFlow - Table ${table.tableNumber}</title>
 
           <style>
-            * {
-              box-sizing: border-box;
-            }
+            * { box-sizing: border-box; }
 
             body {
               display: flex;
@@ -311,11 +465,7 @@ const handleOpenMenu = (table) => {
               border-radius: 20px;
             }
 
-            .brand {
-              font-size: 28px;
-              font-weight: 800;
-              margin: 0;
-            }
+            .brand { font-size: 28px; font-weight: 800; margin: 0; }
 
             .subtitle {
               margin: 8px 0 24px;
@@ -332,16 +482,9 @@ const handleOpenMenu = (table) => {
               margin: 15px auto 25px;
             }
 
-            .table {
-              font-size: 38px;
-              font-weight: 900;
-            }
+            .table { font-size: 38px; font-weight: 900; }
 
-            .scan {
-              margin-top: 10px;
-              color: #666;
-              font-size: 14px;
-            }
+            .scan { margin-top: 10px; color: #666; font-size: 14px; }
           </style>
         </head>
 
@@ -349,48 +492,22 @@ const handleOpenMenu = (table) => {
           <div class="card">
             <h2 class="brand">DineFlow</h2>
 
-            <p class="subtitle">
-              Scan to Order
-            </p>
+            <p class="subtitle">Scan to Order</p>
 
             ${
               table.qrCode
-                ? `
-                  <img
-                    class="qr"
-                    src="${table.qrCode}"
-                    alt="QR Code"
-                  />
-                `
-                : `
-                  <div
-                    class="qr"
-                    style="
-                      border: 3px solid #111;
-                      display:flex;
-                      align-items:center;
-                      justify-content:center;
-                    "
-                  >
-                    No QR
-                  </div>
-                `
+                ? `<img class="qr" src="${table.qrCode}" alt="QR Code" />`
+                : `<div class="qr" style="border: 3px solid #111; display:flex; align-items:center; justify-content:center;">No QR</div>`
             }
 
-            <div class="table">
-              Table ${table.tableNumber}
-            </div>
+            <div class="table">Table ${table.tableNumber}</div>
 
-            <div class="scan">
-              Scan the QR code to view the menu
-            </div>
+            <div class="scan">Scan the QR code to view the menu</div>
           </div>
 
           <script>
             window.onload = function () {
-              setTimeout(function () {
-                window.print();
-              }, 400);
+              setTimeout(function () { window.print(); }, 400);
             };
           </script>
         </body>
@@ -399,6 +516,60 @@ const handleOpenMenu = (table) => {
 
     windowPrint.document.close();
   };
+
+  // =========================================
+  // CARD ACTIONS (shared by both states)
+  // =========================================
+  const renderActions = (table, dark = false) => (
+    <div className="absolute right-3 top-3 z-10 flex gap-1 opacity-0 transition-opacity group-hover:opacity-100">
+      <button
+        type="button"
+        title="Edit table"
+        onClick={(e) => {
+          e.stopPropagation();
+          openModal(table);
+        }}
+        className={`rounded-md p-1.5 transition-colors ${
+          dark
+            ? "bg-white/70 text-emerald-900 hover:bg-white"
+            : "bg-surface-muted text-text-secondary hover:text-primary"
+        }`}
+      >
+        <Edit2 className="h-3.5 w-3.5" />
+      </button>
+
+      <button
+        type="button"
+        title={table.isActive !== false ? "Deactivate table" : "Activate table"}
+        onClick={(e) => {
+          e.stopPropagation();
+          toggleStatus(table);
+        }}
+        className={`rounded-md p-1.5 transition-colors ${
+          dark
+            ? "bg-white/70 text-emerald-900 hover:bg-white"
+            : "bg-surface-muted text-text-secondary hover:text-primary"
+        }`}
+      >
+        <Power className="h-3.5 w-3.5" />
+      </button>
+    </div>
+  );
+
+  const filteredTables = globalSearch.trim()
+    ? tables.filter((t) =>
+        String(t.tableNumber || "")
+          .toLowerCase()
+          .includes(globalSearch.trim().toLowerCase())
+      )
+    : tables;
+
+  const drawerTable = activeTable;
+  const drawerOrder = activeOrder || drawerTable?.activeOrder || null;
+  const drawerIsUnpaid = drawerOrder
+    ? drawerOrder.paymentStatus !== "paid"
+    : (drawerTable?.unpaidTotal || 0) > 0;
+  const drawerAmount = drawerOrder?.totalAmount ?? drawerTable?.activeTotal ?? 0;
 
   return (
     <div className="space-y-6">
@@ -410,7 +581,7 @@ const handleOpenMenu = (table) => {
           </h1>
 
           <p className="text-text-secondary text-sm">
-            Manage tables and generate QR menus.
+            Tables turn green the moment a guest orders. Settle at the counter to free them.
           </p>
         </div>
 
@@ -424,7 +595,7 @@ const handleOpenMenu = (table) => {
             <Plus className="w-4 h-4" />
             Add Table
           </Button>
-          {isAtLimit('tables') && <span className="text-[10px] text-red-400 font-medium">Table limit reached ({getUsage('tables').current}/{getUsage('tables').limit})</span>}
+          {isAtLimit('tables') && <span className="text-[10px] text-danger font-medium">Table limit reached ({getUsage('tables').current}/{getUsage('tables').limit})</span>}
         </div>
       </div>
 
@@ -434,145 +605,172 @@ const handleOpenMenu = (table) => {
           <div className="col-span-full py-16 text-center text-text-muted">
             Loading tables...
           </div>
+        ) : filteredTables.length === 0 ? (
+          <div className="col-span-full py-16 text-center text-text-muted">
+            {globalSearch.trim() ? 'No tables match your search.' : 'No tables found.'}
+          </div>
         ) : (
-          (() => {
-            const filteredTables = globalSearch.trim()
-              ? tables.filter((t) => {
-                  const q = globalSearch.trim().toLowerCase();
-                  return String(t.tableNumber || '').toLowerCase().includes(q);
-                })
-              : tables;
-            if (filteredTables.length === 0) {
-              return (
-                <div className="col-span-full py-16 text-center text-text-muted">
-                  {globalSearch.trim() ? 'No tables match your search.' : 'No tables found.'}
-                </div>
-              );
-            }
-            return filteredTables.map((table, i) => {
+          filteredTables.map((table, i) => {
             const menuUrl = getMenuUrl(table);
+            const isOccupied = table.status === "occupied" || !!table.hasActiveOrder;
+            const hasUnpaid =
+              (table.unpaidTotal || 0) > 0 ||
+              (table.activeOrder && table.activeOrder.paymentStatus !== "paid");
+            const amount = table.activeTotal || table.activeOrder?.totalAmount || 0;
+            const since = table.occupiedSince || table.activeOrder?.createdAt;
 
             return (
               <motion.div
                 key={table._id}
-                initial={{
-                  opacity: 0,
-                  y: 15,
-                  scale: 0.97,
-                }}
-                animate={{
-                  opacity: 1,
-                  y: 0,
-                  scale: 1,
-                }}
-                transition={{
-                  duration: 0.3,
-                  delay: i * 0.05,
-                }}
+                initial={{ opacity: 0, y: 15, scale: 0.97 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                transition={{ duration: 0.3, delay: i * 0.05 }}
+                className="h-full"
               >
-                <Card className="h-full border-border/50 hover:border-primary/40 transition-all group">
-                  <CardContent className="p-5 flex flex-col items-center relative text-center">
-                    {/* STATUS */}
-                    <div className="absolute top-3 left-3">
-                      <span
-                        className={`inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold tracking-wider uppercase border ${
-                          table.isActive !== false
-                            ? "bg-success/10 text-success border-success/20"
-                            : "bg-surface-elevated text-text-muted border-border"
-                        }`}
-                      >
-                        {table.isActive !== false
-                          ? "Active"
-                          : "Inactive"}
+                {isOccupied ? (
+                  /* ============ OCCUPIED — GREEN CARD ============ */
+                  <div
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => openTableOrder(table)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        openTableOrder(table);
+                      }
+                    }}
+                    className="group relative flex h-full cursor-pointer flex-col rounded-xl border-2 border-emerald-500 bg-emerald-50 p-5 text-left shadow-card transition-all hover:shadow-card-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40"
+                  >
+                    <div className="flex items-center gap-2">
+                      <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-white">
+                        <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-white" />
+                        Occupied
                       </span>
                     </div>
 
-                    {/* ACTIONS */}
-                    <div className="absolute top-3 right-3 flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                      <button
-                        type="button"
-                        title="Edit table"
-                        onClick={() => openModal(table)}
-                        className="p-1.5 rounded-md bg-surface-elevated text-text-secondary hover:text-primary transition-colors"
-                      >
-                        <Edit2 className="w-3.5 h-3.5" />
-                      </button>
+                    {renderActions(table, true)}
 
-                      <button
-                        type="button"
-                        title={
-                          table.isActive !== false
-                            ? "Deactivate table"
-                            : "Activate table"
-                        }
-                        onClick={() => toggleStatus(table)}
-                        className="p-1.5 rounded-md bg-surface-elevated text-text-secondary hover:text-primary transition-colors"
-                      >
-                        <Power className="w-3.5 h-3.5" />
-                      </button>
+                    <div className="mt-4 flex items-start justify-between">
+                      <div>
+                        <p className="text-[11px] font-semibold uppercase tracking-[0.07em] text-emerald-700/70">
+                          Table
+                        </p>
+                        <p className="text-[26px] font-black leading-none text-emerald-950">
+                          {table.tableNumber}
+                        </p>
+                      </div>
+
+                      <div className="text-right">
+                        <p className="text-[11px] font-semibold uppercase tracking-[0.07em] text-emerald-700/70">
+                          Active order
+                        </p>
+                        <p className="text-[22px] font-extrabold leading-none text-emerald-900">
+                          {formatCurrency(amount)}
+                        </p>
+                      </div>
                     </div>
 
-                    {/* QR */}
+                    <div className="mt-4 flex flex-wrap items-center gap-2">
+                      <span className="inline-flex items-center gap-1 rounded-full bg-white/80 px-2 py-1 text-[11px] font-semibold text-emerald-800 ring-1 ring-emerald-200">
+                        <Clock className="h-3 w-3" />
+                        {formatDuration(since)}
+                      </span>
+
+                      {hasUnpaid ? (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-[#FFFBEB] px-2 py-1 text-[11px] font-bold text-[#D97706] ring-1 ring-[#FDE68A]">
+                          <Banknote className="h-3 w-3" />
+                          Pay at Counter
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-white px-2 py-1 text-[11px] font-bold text-emerald-700 ring-1 ring-emerald-200">
+                          <CheckCircle2 className="h-3 w-3" />
+                          {table.activeOrder?.paymentMethod === "online"
+                            ? "Paid Online"
+                            : "Paid"}
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="mt-auto flex items-center justify-between border-t border-emerald-200/70 pt-3 text-[12px] font-bold text-emerald-800">
+                      <span className="inline-flex items-center gap-1.5">
+                        <ReceiptText className="h-3.5 w-3.5" />
+                        {table.activeOrderCount > 1
+                          ? `${table.activeOrderCount} open orders`
+                          : "View order"}
+                      </span>
+                      <span className="inline-flex items-center gap-1">
+                        {hasUnpaid ? "Settle table" : "Manage table"}
+                        <ExternalLink className="h-3 w-3" />
+                      </span>
+                    </div>
+                  </div>
+                ) : (
+                  /* ============ AVAILABLE — WHITE CARD ============ */
+                  <div className="group relative flex h-full flex-col items-center rounded-xl border border-[#E8ECF4] bg-white p-5 text-center shadow-card transition-shadow hover:border-primary/40 hover:shadow-card-hover">
+                    <div className="absolute left-3 top-3">
+                      <span
+                        className={`inline-flex items-center rounded px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
+                          table.isActive !== false
+                            ? "bg-success-soft text-success"
+                            : "bg-surface-subtle text-text-muted"
+                        }`}
+                      >
+                        {table.isActive !== false ? "Available" : "Inactive"}
+                      </span>
+                    </div>
+
+                    {renderActions(table)}
+
                     <button
                       type="button"
-                      onClick={() =>
-                        setQrModalTable(table)
-                      }
-                      className="w-28 h-28 bg-white p-2.5 rounded-xl shadow-sm mb-4 mt-7 cursor-pointer hover:scale-105 transition-transform"
+                      onClick={() => setQrModalTable(table)}
+                      className="mb-4 mt-7 h-28 w-28 cursor-pointer rounded-xl bg-white p-2.5 shadow-sm transition-transform hover:scale-105"
                       title="View QR Code"
                     >
                       {table.qrCode ? (
                         <img
                           src={table.qrCode}
                           alt={`QR for Table ${table.tableNumber}`}
-                          className="w-full h-full object-contain"
+                          className="h-full w-full object-contain"
                         />
                       ) : (
-                        <div className="w-full h-full flex items-center justify-center">
-                          <QrCode className="w-12 h-12 text-black/80" />
+                        <div className="flex h-full w-full items-center justify-center">
+                          <QrCode className="h-12 w-12 text-black/80" />
                         </div>
                       )}
                     </button>
 
-                    <h3 className="text-xl font-bold text-text-primary mb-4">
+                    <h3 className="mb-4 text-xl font-bold text-text-primary">
                       Table {table.tableNumber}
                     </h3>
 
-                    {/* ACTION BAR */}
-                    <div className="w-full pt-4 mt-auto border-t border-border/50 grid grid-cols-2 gap-2">
+                    <div className="mt-auto grid w-full grid-cols-2 gap-2 border-t border-border pt-4">
                       <Button
                         type="button"
                         variant="secondary"
-                        className="text-xs gap-1.5 h-9"
-                        onClick={() =>
-                          handleCopyQR(table)
-                        }
+                        className="h-9 gap-1.5 text-xs"
+                        onClick={() => handleCopyQR(table)}
                       >
-                        <Copy className="w-3.5 h-3.5" />
-
+                        <Copy className="h-3.5 w-3.5" />
                         Copy Link
                       </Button>
 
                       <Button
                         type="button"
                         variant="secondary"
-                        className="text-xs gap-1.5 h-9 text-primary"
+                        className="h-9 gap-1.5 text-xs text-primary"
                         disabled={!menuUrl}
-                        onClick={() =>
-                          handleOpenMenu(table)
-                        }
+                        onClick={() => handleOpenMenu(table)}
                       >
-                        <ExternalLink className="w-3.5 h-3.5" />
-
+                        <ExternalLink className="h-3.5 w-3.5" />
                         View Menu
                       </Button>
                     </div>
-                  </CardContent>
-                </Card>
+                  </div>
+                )}
               </motion.div>
             );
-          });
-          })()
+          })
         )}
       </div>
 
@@ -585,16 +783,11 @@ const handleOpenMenu = (table) => {
             setError("");
           }
         }}
-        title={
-          editingTable ? "Edit Table" : "Add Table"
-        }
+        title={editingTable ? "Edit Table" : "Add Table"}
       >
-        <form
-          onSubmit={handleSubmit}
-          className="space-y-4"
-        >
+        <form onSubmit={handleSubmit} className="space-y-4">
           {error && (
-            <div className="p-3 bg-red-500/10 border border-red-500/20 rounded-lg text-red-500 text-sm font-medium">
+            <div className="p-3 bg-danger-soft border border-danger/20 rounded-lg text-danger text-sm font-medium">
               {error}
             </div>
           )}
@@ -638,9 +831,7 @@ const handleOpenMenu = (table) => {
               disabled={isSubmitting}
               isLoading={isSubmitting}
             >
-              {editingTable
-                ? "Update Table"
-                : "Save Table"}
+              {editingTable ? "Update Table" : "Save Table"}
             </Button>
           </div>
         </form>
@@ -654,28 +845,23 @@ const handleOpenMenu = (table) => {
       >
         {qrModalTable && (
           <div className="flex flex-col items-center">
-            <div
-              id="print-area"
-              className="w-72 bg-white p-6 rounded-2xl shadow-xl flex flex-col items-center border-4 border-black mb-6"
-            >
-              <h2 className="text-xl font-bold text-black mb-1">
-                DineFlow
-              </h2>
+            <div className="mb-6 flex w-72 flex-col items-center rounded-2xl border-4 border-black bg-white p-6 shadow-xl">
+              <h2 className="mb-1 text-xl font-bold text-black">DineFlow</h2>
 
-              <p className="text-xs text-gray-500 font-medium mb-6 uppercase tracking-wider">
+              <p className="mb-6 text-xs font-medium uppercase tracking-wider text-gray-500">
                 Scan to Order
               </p>
 
-              <div className="w-48 h-48 mb-6">
+              <div className="mb-6 h-48 w-48">
                 {qrModalTable.qrCode ? (
                   <img
                     src={qrModalTable.qrCode}
                     alt={`QR Code for Table ${qrModalTable.tableNumber}`}
-                    className="w-full h-full object-contain"
+                    className="h-full w-full object-contain"
                   />
                 ) : (
-                  <div className="w-full h-full flex items-center justify-center border-4 border-black rounded-lg">
-                    <QrCode className="w-24 h-24 text-black" />
+                  <div className="flex h-full w-full items-center justify-center rounded-lg border-4 border-black">
+                    <QrCode className="h-24 w-24 text-black" />
                   </div>
                 )}
               </div>
@@ -684,22 +870,19 @@ const handleOpenMenu = (table) => {
                 Table {qrModalTable.tableNumber}
               </div>
 
-              <p className="text-sm text-gray-500 mt-2">
+              <p className="mt-2 text-sm text-gray-500">
                 Scan to view the restaurant menu
               </p>
             </div>
 
-            <div className="flex flex-wrap gap-3 w-full justify-center">
+            <div className="flex w-full flex-wrap justify-center gap-3">
               <Button
                 type="button"
                 variant="secondary"
                 className="gap-2"
-                onClick={() =>
-                  handleCopyQR(qrModalTable)
-                }
+                onClick={() => handleCopyQR(qrModalTable)}
               >
-                <Copy className="w-4 h-4" />
-
+                <Copy className="h-4 w-4" />
                 Copy URL
               </Button>
 
@@ -707,12 +890,9 @@ const handleOpenMenu = (table) => {
                 type="button"
                 variant="secondary"
                 className="gap-2"
-                onClick={() =>
-                  handleOpenMenu(qrModalTable)
-                }
+                onClick={() => handleOpenMenu(qrModalTable)}
               >
-                <ExternalLink className="w-4 h-4" />
-
+                <ExternalLink className="h-4 w-4" />
                 Open Menu
               </Button>
 
@@ -720,13 +900,170 @@ const handleOpenMenu = (table) => {
                 type="button"
                 variant="primary"
                 className="gap-2"
-                onClick={() =>
-                  handlePrintQR(qrModalTable)
-                }
+                onClick={() => handlePrintQR(qrModalTable)}
               >
                 Print QR
               </Button>
             </div>
+          </div>
+        )}
+      </Modal>
+
+      {/* OCCUPIED TABLE — ORDER SUMMARY DRAWER */}
+      <Modal
+        isOpen={!!drawerTable}
+        onClose={closeDrawer}
+        title={drawerTable ? `Table ${drawerTable.tableNumber}` : "Table"}
+        description={
+          drawerTable
+            ? `Occupied • ${formatDuration(
+                drawerTable.occupiedSince || drawerOrder?.createdAt
+              )} dining`
+            : undefined
+        }
+        footer={
+          <>
+            <Button variant="ghost" onClick={closeDrawer} disabled={isSettling}>
+              Close
+            </Button>
+
+            {drawerIsUnpaid ? (
+              <Button
+                variant="primary"
+                className="gap-2 bg-emerald-600 hover:bg-emerald-700"
+                onClick={handleSettleTable}
+                isLoading={isSettling}
+                disabled={!drawerOrder || isSettling}
+              >
+                <CheckCircle2 className="h-4 w-4" />
+                Confirm Payment &amp; Free Table
+              </Button>
+            ) : (
+              <Button
+                variant="primary"
+                className="gap-2 bg-emerald-600 hover:bg-emerald-700"
+                onClick={handleFreeTable}
+                isLoading={isSettling}
+                disabled={isSettling}
+              >
+                <CheckCircle2 className="h-4 w-4" />
+                Free Table
+              </Button>
+            )}
+          </>
+        }
+      >
+        {drawerLoading ? (
+          <div className="flex items-center justify-center gap-2 py-10 text-text-muted">
+            <Loader2 className="h-4 w-4 animate-spin" />
+            Loading order…
+          </div>
+        ) : (
+          <div className="space-y-4">
+            {/* Amount + duration strip */}
+            <div className="flex items-center justify-between rounded-xl border border-border bg-surface-muted p-4">
+              <div>
+                <p className="text-[11px] font-semibold uppercase tracking-[0.07em] text-text-muted">
+                  Amount due
+                </p>
+                <p className="text-2xl font-extrabold text-text-primary">
+                  {formatCurrency(drawerAmount)}
+                </p>
+              </div>
+
+              <div className="text-right">
+                <p className="text-[11px] font-semibold uppercase tracking-[0.07em] text-text-muted">
+                  Payment
+                </p>
+
+                <div className="mt-1 flex flex-col items-end gap-1">
+                  <span className="inline-flex items-center gap-1 text-[12px] font-semibold text-text-secondary">
+                    {drawerOrder?.paymentMethod === "online" ? (
+                      <><CreditCard className="h-3.5 w-3.5" /> Online</>
+                    ) : (
+                      <><Banknote className="h-3.5 w-3.5" /> Counter</>
+                    )}
+                  </span>
+
+                  <span
+                    className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                      drawerIsUnpaid
+                        ? "bg-warning-soft text-warning"
+                        : "bg-success-soft text-success"
+                    }`}
+                  >
+                    {drawerIsUnpaid
+                      ? "Pay at Counter"
+                      : drawerOrder?.paymentMethod === "online"
+                      ? "Paid Online"
+                      : "Paid"}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            {drawerOrder ? (
+              <div className="overflow-hidden rounded-xl border border-border">
+                <div className="flex items-center justify-between border-b border-border bg-surface-muted px-4 py-2.5 text-[11px] font-semibold text-text-secondary">
+                  <span className="font-mono">
+                    #{String(drawerOrder._id || "").slice(-8).toUpperCase()}
+                  </span>
+                  <span>{formatTime(drawerOrder.createdAt)}</span>
+                </div>
+
+                <ul className="divide-y divide-border/60">
+                  {(drawerOrder.items || []).map((item, index) => (
+                    <li
+                      key={`${item.menuItemId || index}`}
+                      className="flex items-center justify-between gap-3 px-4 py-2.5 text-sm"
+                    >
+                      <span className="min-w-0 text-text-primary">
+                        <span className="font-semibold text-text-primary">
+                          {item.quantity}×
+                        </span>{" "}
+                        <span className="text-text-body">{item.name}</span>
+                      </span>
+                      <span className="shrink-0 font-semibold text-text-primary">
+                        {formatCurrency(item.total)}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+
+                <div className="space-y-1 border-t border-border px-4 py-3 text-[12px] text-text-secondary">
+                  <div className="flex justify-between">
+                    <span>Subtotal</span>
+                    <span>{formatCurrency(drawerOrder.subtotal)}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span>Tax</span>
+                    <span>{formatCurrency(drawerOrder.tax)}</span>
+                  </div>
+                  <div className="flex justify-between pt-1 text-[13px] font-bold text-text-primary">
+                    <span>Total</span>
+                    <span>{formatCurrency(drawerOrder.totalAmount)}</span>
+                  </div>
+                </div>
+
+                {drawerOrder.customerNote && (
+                  <p className="border-t border-border bg-surface-muted px-4 py-2.5 text-[12px] text-text-secondary">
+                    Note: {drawerOrder.customerNote}
+                  </p>
+                )}
+              </div>
+            ) : (
+              <p className="rounded-xl border border-border bg-surface-muted p-4 text-sm text-text-secondary">
+                No open order found for this table. You can free it to make it
+                available again.
+              </p>
+            )}
+
+            {drawerIsUnpaid && (
+              <p className="text-[12px] leading-relaxed text-text-muted">
+                Confirming payment marks the order as paid and immediately resets
+                the table to available.
+              </p>
+            )}
           </div>
         )}
       </Modal>

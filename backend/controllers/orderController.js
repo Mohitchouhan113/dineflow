@@ -4,6 +4,11 @@ import Order from "../models/Order.js";
 import Vendor from "../models/Vendor.js";
 import Table from "../models/Table.js";
 import MenuItem from "../models/MenuItem.js";
+import {
+  markTableOccupied,
+  syncTableStatus,
+  emitTableUpdate,
+} from "../utils/tableOccupancy.js";
 
 // ==============================
 // VENDOR DASHBOARD SUMMARY
@@ -60,7 +65,9 @@ export const getDashboardSummary = async (req, res) => {
     // Occupied tables
     const occupiedTableIds = new Set(activeOrders.map((o) => o.tableId?.toString()));
     const totalActiveTables = tables.length;
-    const occupiedTables = tables.filter((t) => occupiedTableIds.has(t._id.toString())).length;
+    const occupiedTables = tables.filter(
+      (t) => t.status === "occupied" || occupiedTableIds.has(t._id.toString())
+    ).length;
 
     // Revenue series for 7d / 30d / 90d
     const buildRevenueSeries = (days) => {
@@ -266,13 +273,17 @@ export const placeOrder = async (req, res) => {
 
     if (
       paymentMethod &&
-      !["cash", "online"].includes(paymentMethod)
+      !["online", "counter", "cash"].includes(paymentMethod)
     ) {
       return res.status(400).json({
         success: false,
-        message: "Payment method must be cash or online",
+        message: "Payment method must be online or counter",
       });
     }
+
+    // "cash" is the legacy label for pay-at-counter orders.
+    const normalizedPaymentMethod =
+      paymentMethod === "cash" ? "counter" : paymentMethod || "counter";
 
     const finalItems = [];
 
@@ -342,18 +353,23 @@ export const placeOrder = async (req, res) => {
       subtotal,
       tax,
       totalAmount,
-      paymentMethod: paymentMethod || "cash",
+      paymentMethod: normalizedPaymentMethod,
+      // Online orders become "paid" only after the gateway verifies the payment.
       paymentStatus: "pending",
       customerNote: customerNote?.trim() || "",
     });
+
+    // Any QR order (online or pay-at-counter) occupies the table immediately.
+    const occupiedTable = await markTableOccupied(table._id, order._id);
 
     res.status(201).json({
       success: true,
       message: "Order placed successfully",
       order,
+      table: occupiedTable,
     });
 
-    // Emit new-order event via Socket.IO
+    // Emit new-order + table-updated so vendor screens refresh live
     try {
       const io = req.app.get("io");
       if (io) {
@@ -364,11 +380,14 @@ export const placeOrder = async (req, res) => {
           orderNumber: `ORD-${order._id.toString().slice(-4).toUpperCase()}`,
           vendorId: String(vendorId),
           table: table.tableNumber,
+          tableId: String(table._id),
           total: totalAmount,
           paymentMethod: order.paymentMethod,
+          paymentStatus: order.paymentStatus,
           status: order.orderStatus,
           createdAt: order.createdAt,
         });
+        emitTableUpdate(io, vendorId, occupiedTable);
       }
     } catch (e) {
       console.error("Socket emit new-order error:", e);
@@ -465,7 +484,11 @@ export const getActiveOrderForTable = async (req, res) => {
     const order = await Order.findOne({
       vendorId: req.user.vendorId,
       tableId,
-      orderStatus: { $in: activeStatuses },
+      orderStatus: { $ne: "cancelled" },
+      $or: [
+        { orderStatus: { $in: activeStatuses } },
+        { paymentStatus: { $ne: "paid" } },
+      ],
     })
       .populate("tableId", "tableNumber")
       .sort({ createdAt: -1 });
@@ -529,17 +552,25 @@ export const updatePaymentStatus = async (req, res) => {
 
     order.paymentStatus = paymentStatus;
 
-    // Auto-complete order when cash payment is confirmed as paid
-    if (paymentStatus === "paid" && order.paymentMethod === "cash" && order.orderStatus !== "completed") {
+    // Auto-complete pay-at-counter orders when the desk confirms payment
+    const isCounterOrder =
+      order.paymentMethod === "counter" || order.paymentMethod === "cash";
+    if (paymentStatus === "paid" && isCounterOrder && order.orderStatus !== "completed") {
       order.orderStatus = "completed";
     }
 
     await order.save();
 
+    // Settling may free the table (nothing in progress / unpaid left)
+    const table = await syncTableStatus(order.tableId);
+
     res.status(200).json({
       success: true,
-      message: "Payment status updated successfully",
+      message: table?.status === "available"
+        ? "Payment confirmed — table is now available"
+        : "Payment status updated successfully",
       order,
+      table,
     });
 
     // Emit payment-status-updated event via Socket.IO
@@ -553,8 +584,12 @@ export const updatePaymentStatus = async (req, res) => {
           orderNumber: `ORD-${order._id.toString().slice(-4).toUpperCase()}`,
           vendorId: order.vendorId.toString(),
           paymentStatus,
+          tableId: String(order.tableId),
+          tableStatus: table?.status,
           updatedAt: order.updatedAt,
         });
+
+        emitTableUpdate(io, order.vendorId, table);
 
         // Also emit order-status-updated if order was auto-completed
         if (paymentStatus === "paid" && order.orderStatus === "completed") {
@@ -633,10 +668,14 @@ export const updateOrderStatus = async (req, res) => {
 
     await order.save();
 
+    // Cancelling/completing an order can release its table
+    const table = await syncTableStatus(order.tableId);
+
     res.status(200).json({
       success: true,
       message: "Order status updated successfully",
       order,
+      table,
     });
 
     // Emit order-status-updated event via Socket.IO
@@ -655,6 +694,7 @@ export const updateOrderStatus = async (req, res) => {
         };
         io.to(vendorRoomId).emit("order-status-updated", statusPayload);
         io.to(orderRoomId).emit("order-status-updated", statusPayload);
+        emitTableUpdate(io, order.vendorId, table);
       }
     } catch (e) {
       console.error("Socket emit order-status-updated error:", e);
@@ -749,7 +789,8 @@ export const getVendorAnalytics = async (req, res) => {
       .map(item => ({ ...item, revenue: Math.round(item.revenue) }));
 
     // --- Payment Overview ---
-    const cashOrders = orders.filter(o => o.paymentMethod === 'cash');
+    // Counter orders are the pay-at-desk bucket ("cash" = legacy label).
+    const cashOrders = orders.filter(o => o.paymentMethod === 'counter' || o.paymentMethod === 'cash');
     const onlineOrders = orders.filter(o => o.paymentMethod === 'online');
     const cashPaid = cashOrders.filter(o => o.paymentStatus === 'paid');
     const onlinePaid = onlineOrders.filter(o => o.paymentStatus === 'paid');

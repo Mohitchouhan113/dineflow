@@ -125,7 +125,7 @@ export default function ChangePlanModal({ vendor, isOpen, onClose, onPlanChanged
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         exit={{ opacity: 0 }}
-        className="fixed inset-0 z-[100] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4"
+        className="fixed inset-0 z-[100] bg-gray-900/30 backdrop-blur-sm flex items-center justify-center p-4"
         onClick={onClose}
       >
         <motion.div
@@ -148,7 +148,7 @@ export default function ChangePlanModal({ vendor, isOpen, onClose, onPlanChanged
 
           <div className="p-6 space-y-6">
             {/* Current Subscription */}
-            <div className="bg-surface-elevated/50 rounded-xl p-4 border border-border/30">
+            <div className="bg-surface-muted rounded-xl p-4 border border-border/30">
               <h3 className="text-xs font-bold text-text-muted uppercase mb-3">Current Subscription</h3>
               <div className="grid grid-cols-3 gap-4">
                 <div>
@@ -177,7 +177,7 @@ export default function ChangePlanModal({ vendor, isOpen, onClose, onPlanChanged
                     className={`p-4 rounded-xl border-2 transition-all text-left ${
                       selectedPlan === plan.key
                         ? 'border-primary bg-primary/5'
-                        : 'border-border/30 hover:border-border/60 bg-surface-elevated/30'
+                        : 'border-border/30 hover:border-border/60 bg-surface-muted'
                     }`}
                   >
                     <div className="flex items-center justify-between mb-2">
@@ -202,7 +202,7 @@ export default function ChangePlanModal({ vendor, isOpen, onClose, onPlanChanged
                     className={`flex-1 p-3 rounded-xl border-2 transition-all text-center ${
                       selectedCycle === cycle
                         ? 'border-primary bg-primary/5'
-                        : 'border-border/30 hover:border-border/60 bg-surface-elevated/30'
+                        : 'border-border/30 hover:border-border/60 bg-surface-muted'
                     }`}
                   >
                     <span className="text-sm font-bold text-text-primary capitalize">{cycle}</span>
@@ -264,15 +264,15 @@ export default function ChangePlanModal({ vendor, isOpen, onClose, onPlanChanged
 
             {/* Downgrade Warning */}
             {isDowngrade && exceeding.length > 0 && (
-              <div className="bg-red-500/5 border border-red-500/30 rounded-xl p-4">
+              <div className="bg-danger-soft border border-danger/25 rounded-xl p-4">
                 <div className="flex items-start gap-3">
-                  <AlertTriangle className="w-5 h-5 text-red-400 mt-0.5 shrink-0" />
+                  <AlertTriangle className="w-5 h-5 text-danger mt-0.5 shrink-0" />
                   <div>
-                    <p className="text-sm font-bold text-red-400">Current usage exceeds {targetPlan.name} plan limits</p>
+                    <p className="text-sm font-bold text-danger">Current usage exceeds {targetPlan.name} plan limits</p>
                     <div className="mt-2 space-y-1">
                       {exceeding.map(e => (
                         <p key={e.resource} className="text-xs text-text-secondary">
-                          {e.resource}: <span className="text-red-400 font-bold">{e.current}</span> / <span className="text-text-muted">{e.limit}</span>
+                          {e.resource}: <span className="text-danger font-bold">{e.current}</span> / <span className="text-text-muted">{e.limit}</span>
                         </p>
                       ))}
                     </div>
@@ -286,11 +286,11 @@ export default function ChangePlanModal({ vendor, isOpen, onClose, onPlanChanged
 
             {/* Confirmation step */}
             {confirming && (
-              <div className="bg-yellow-500/5 border border-yellow-500/30 rounded-xl p-4">
+              <div className="bg-warning-soft border border-warning/30 rounded-xl p-4">
                 <div className="flex items-start gap-3">
-                  <AlertTriangle className="w-5 h-5 text-yellow-400 mt-0.5 shrink-0" />
+                  <AlertTriangle className="w-5 h-5 text-warning mt-0.5 shrink-0" />
                   <div>
-                    <p className="text-sm font-bold text-yellow-400">Confirm Plan Change</p>
+                    <p className="text-sm font-bold text-warning">Confirm Plan Change</p>
                     <div className="mt-2 text-xs text-text-secondary space-y-1">
                       <p>Vendor: <span className="font-bold text-text-primary">{vendor?.restaurantName}</span></p>
                       <p>Current: <span className="font-bold text-text-primary">{currentPlan.name} {fmtCurrency(currentAmount)} ({vendor?.billingCycle})</span></p>
@@ -305,8 +305,8 @@ export default function ChangePlanModal({ vendor, isOpen, onClose, onPlanChanged
             )}
 
             {error && (
-              <div className="bg-red-500/10 border border-red-500/30 rounded-xl p-3">
-                <p className="text-sm text-red-400">{error}</p>
+              <div className="bg-danger-soft border border-danger/25 rounded-xl p-3">
+                <p className="text-sm text-danger">{error}</p>
               </div>
             )}
           </div>
