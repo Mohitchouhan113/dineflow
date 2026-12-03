@@ -19,6 +19,7 @@ import {
 import { Button } from "../../components/ui/Button";
 import { Input } from "../../components/ui/Input";
 import { Modal } from "../../components/ui/Modal";
+import ImageUploader from "../../components/ui/ImageUploader";
 
 import api from "../../api/axios";
 import { showToast } from "../../components/ui/Toast";
@@ -261,6 +262,7 @@ export default function Menu() {
     price: "",
     categoryId: "",
     foodType: "veg",
+    prepTimeMinutes: "10",
   });
 
   // ========================================
@@ -368,6 +370,7 @@ export default function Menu() {
         price: item.price || "",
         categoryId: categoryId || "",
         foodType: item.foodType || "veg",
+        prepTimeMinutes: String(item.prepTimeMinutes ?? 10),
       });
 
       setImagePreview(item.image || "");
@@ -381,6 +384,7 @@ export default function Menu() {
         categoryId:
           categories[0]?._id || "",
         foodType: "veg",
+        prepTimeMinutes: "10",
       });
 
       setImagePreview("");
@@ -410,40 +414,9 @@ export default function Menu() {
   // IMAGE CHANGE
   // ========================================
 
-  const handleImageChange = (e) => {
-    const file = e.target.files?.[0];
-
-    if (!file) return;
-
-    const allowedTypes = [
-      "image/jpeg",
-      "image/jpg",
-      "image/png",
-      "image/webp",
-    ];
-
-    if (!allowedTypes.includes(file.type)) {
-      alert(
-        "Only JPG, JPEG, PNG and WEBP images are allowed"
-      );
-
-      e.target.value = "";
-      return;
-    }
-
-    // 5 MB
-    if (file.size > 5 * 1024 * 1024) {
-      alert("Image must be less than 5MB");
-
-      e.target.value = "";
-      return;
-    }
-
+  // The uploader already compressed the file and built a local preview URL.
+  const handleImageSelected = (file, previewUrl) => {
     setImageFile(file);
-
-    const previewUrl =
-      URL.createObjectURL(file);
-
     setImagePreview(previewUrl);
   };
 
@@ -523,7 +496,12 @@ export default function Menu() {
         formData.foodType
       );
 
-      // Actual file
+      data.append(
+        "prepTimeMinutes",
+        String(formData.prepTimeMinutes || 10)
+      );
+
+      // Actual file (already resized to 800px in the browser)
       if (imageFile) {
         data.append(
           "image",
@@ -1323,99 +1301,63 @@ export default function Menu() {
           </div>
 
           {/* ============================= */}
+          {/* PREP TIME */}
+          {/* ============================= */}
+
+          <div className="space-y-1.5">
+            <label className="text-sm font-medium text-text-primary">
+              Prep Time
+            </label>
+
+            <div className="flex flex-wrap gap-2">
+              {[2, 5, 10, 15, 20].map((minutes) => {
+                const selected =
+                  String(formData.prepTimeMinutes) === String(minutes);
+
+                return (
+                  <button
+                    key={minutes}
+                    type="button"
+                    disabled={isSaving}
+                    onClick={() =>
+                      setFormData({
+                        ...formData,
+                        prepTimeMinutes: String(minutes),
+                      })
+                    }
+                    className={`rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                      selected
+                        ? "border-primary bg-primary text-white shadow-sm"
+                        : "border-border bg-surface text-text-secondary hover:border-primary/40 hover:text-text-primary"
+                    }`}
+                  >
+                    {minutes} min
+                  </button>
+                );
+              })}
+            </div>
+
+            <p className="text-[11px] text-text-muted">
+              Used by the kitchen board to prioritise quick orders.
+            </p>
+          </div>
+
+          {/* ============================= */}
           {/* IMAGE UPLOAD */}
           {/* ============================= */}
 
-          <div className="space-y-3">
+          <div className="space-y-2">
 
             <label className="text-sm font-medium text-text-primary">
               Food Image
             </label>
 
-            {/* UPLOAD BOX */}
-
-            <label
-              className={`
-                flex flex-col items-center justify-center
-                border-2 border-dashed border-border
-                rounded-xl p-5
-                cursor-pointer
-                hover:border-primary/50
-                hover:bg-primary/5
-                transition-all
-                ${
-                  isSaving
-                    ? "opacity-50 pointer-events-none"
-                    : ""
-                }
-              `}
-            >
-              <Upload className="w-6 h-6 text-primary mb-2" />
-
-              <span className="text-sm font-medium text-text-primary">
-                Choose food image
-              </span>
-
-              <span className="text-xs text-text-muted mt-1">
-                JPG, PNG or WEBP
-                up to 5MB
-              </span>
-
-              <input
-                type="file"
-                accept="image/jpeg,image/jpg,image/png,image/webp"
-                onChange={
-                  handleImageChange
-                }
-                className="hidden"
-              />
-            </label>
-
-            {/* IMAGE PREVIEW */}
-
-            {imagePreview && (
-              <div className="relative w-full h-48 rounded-xl overflow-hidden border border-border bg-surface-elevated">
-
-                <img
-                  src={imagePreview}
-                  alt="Food preview"
-                  className="w-full h-full object-cover"
-                />
-
-                <button
-                  type="button"
-                  disabled={isSaving}
-                  onClick={
-                    removeSelectedImage
-                  }
-                  className="
-                    absolute
-                    top-3
-                    right-3
-                    w-8
-                    h-8
-                    rounded-full
-                    bg-gray-900/30
-                    hover:bg-gray-900/50
-                    text-white
-                    flex
-                    items-center
-                    justify-center
-                    transition-colors
-                  "
-                >
-                  <X className="w-4 h-4" />
-                </button>
-
-                {imageFile && (
-                  <div className="absolute bottom-3 left-3 rounded-md bg-gray-900/40 px-2.5 py-1 text-[11px] text-white backdrop-blur-sm">
-                    {
-                      imageFile.name
-                    }
-                  </div>
-                )}
-              </div>
-            )}
+            <ImageUploader
+              previewUrl={imagePreview}
+              disabled={isSaving}
+              onFileSelected={handleImageSelected}
+              onRemove={removeSelectedImage}
+            />
           </div>
 
           {/* ============================= */}

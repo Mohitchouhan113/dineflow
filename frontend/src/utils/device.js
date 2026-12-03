@@ -41,13 +41,21 @@ export const getCurrentCoordinates = () =>
         if (error.code === 1) {
           reject(
             new Error(
-              "Location permission denied. Please allow location access to place a pay-at-counter order."
+              "Please allow location access to place a Pay at Counter order, or choose Pay Online."
             )
           );
         } else if (error.code === 3) {
-          reject(new Error("Getting your location timed out. Please try again."));
+          reject(
+            new Error(
+              "Getting your location timed out. Please allow location access to place a Pay at Counter order, or choose Pay Online."
+            )
+          );
         } else {
-          reject(new Error("Unable to get your location. Please try again."));
+          reject(
+            new Error(
+              "Unable to read your location. Please allow location access to place a Pay at Counter order, or choose Pay Online."
+            )
+          );
         }
       },
       { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }

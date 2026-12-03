@@ -5,6 +5,17 @@ import cloudinary, {
   uploadToCloudinary,
 } from "../config/cloudinary.js";
 
+const DEFAULT_PREP_MINUTES = 10;
+
+// Clamp the kitchen estimate to a sane 1–240 minute window.
+const normalizePrepTime = (value) => {
+  const numeric = Number(value);
+
+  if (!Number.isFinite(numeric) || numeric <= 0) return DEFAULT_PREP_MINUTES;
+
+  return Math.min(240, Math.max(1, Math.round(numeric)));
+};
+
 
 // ==============================
 // CREATE MENU ITEM
@@ -17,6 +28,7 @@ export const createMenuItem = async (req, res) => {
       description,
       price,
       foodType,
+      prepTimeMinutes,
     } = req.body;
 
     if (
@@ -108,6 +120,7 @@ if (req.file) {
       image: imageUrl,
       imagePublicId,
       foodType,
+      prepTimeMinutes: normalizePrepTime(prepTimeMinutes),
     });
 
     res.status(201).json({
@@ -210,6 +223,7 @@ export const updateMenuItem = async (req, res) => {
       description,
       price,
       foodType,
+      prepTimeMinutes,
     } = req.body;
 
     const menuItem = await MenuItem.findOne({
@@ -273,6 +287,10 @@ export const updateMenuItem = async (req, res) => {
       }
 
       menuItem.price = numericPrice;
+    }
+
+    if (prepTimeMinutes !== undefined && prepTimeMinutes !== "") {
+      menuItem.prepTimeMinutes = normalizePrepTime(prepTimeMinutes);
     }
 
     if (foodType !== undefined) {

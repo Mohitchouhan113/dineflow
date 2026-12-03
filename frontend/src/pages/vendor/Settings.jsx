@@ -164,7 +164,10 @@ export default function Settings() {
 
     try {
       setSaving(true);
-      await api.put('/api/vendor/settings', settings);
+      const res = await api.put('/api/store/settings', settings);
+      if (res.data?.vendor) {
+        setSettings(prev => ({ ...prev, ...res.data.vendor }));
+      }
       setToast({ type: 'success', message: 'Settings saved successfully' });
 
       // Sync to localStorage so sidebar/dashboard update immediately
@@ -200,7 +203,7 @@ export default function Settings() {
         setSettings(next);
 
         try {
-          const res = await api.put('/api/vendor/settings', next);
+          const res = await api.put('/api/store/settings', next);
           setSettings(prev => ({ ...prev, ...res.data.vendor }));
           setToast({ type: 'success', message: 'Restaurant location saved — geofencing is on' });
         } catch (err) {
@@ -389,7 +392,7 @@ export default function Settings() {
                     }`}
                   >
                     {settings.enableGeofencing && settings.latitude != null
-                      ? `Location Active (${settings.geofenceRadiusMeters ?? 150}m radius)`
+                      ? `Active (${settings.geofenceRadiusMeters ?? 150}m radius)`
                       : 'Off'}
                   </span>
                 </div>
@@ -401,7 +404,7 @@ export default function Settings() {
                   className="w-full mt-3 gap-2"
                 >
                   {capturingLocation ? <Loader2 className="w-4 h-4 animate-spin" /> : <Crosshair className="w-4 h-4" />}
-                  {capturingLocation ? 'Capturing…' : '📍 Capture Current Restaurant Location'}
+                  {capturingLocation ? 'Capturing location…' : '📍 Set Current Restaurant Location (1-Click)'}
                 </Button>
 
                 {settings.latitude != null && settings.longitude != null ? (
@@ -423,16 +426,30 @@ export default function Settings() {
                   max="5000"
                   step="10"
                   value={settings.geofenceRadiusMeters ?? 150}
-                  onChange={e => updateField('geofenceRadiusMeters', parseFloat(e.target.value) || 150)}
+                  onChange={e =>
+                    updateField(
+                      'geofenceRadiusMeters',
+                      e.target.value === '' ? '' : Number(e.target.value)
+                    )
+                  }
+                  onBlur={() => {
+                    const radius = Number(settings.geofenceRadiusMeters);
+                    if (!Number.isFinite(radius) || radius < 10 || radius > 5000) {
+                      updateField('geofenceRadiusMeters', 150);
+                    }
+                  }}
                 />
+                <p className="text-[11px] text-text-muted">
+                  Guests must be within this distance of the saved coordinates (10–5000m).
+                </p>
               </div>
 
               <div className="border-t border-border/30 pt-1">
                 <Toggle
                   enabled={!!settings.enableGeofencing}
                   onChange={v => updateField('enableGeofencing', v)}
-                  label="Enable GPS geofencing for counter orders"
-                  description="Online orders are never blocked — they are paid upfront"
+                  label="Block 'Pay at Counter' orders outside restaurant radius"
+                  description="Online orders are never blocked — payment is already completed"
                 />
               </div>
             </div>

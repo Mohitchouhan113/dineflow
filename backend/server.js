@@ -8,6 +8,7 @@ import authRoutes from "./routes/authRoutes.js";
 import adminRoutes from "./routes/adminRoutes.js";
 import vendorRoutes from "./routes/vendorRoutes.js";
 import publicRoutes from "./routes/publicRoutes.js";
+import storeRoutes from "./routes/storeRoutes.js";
 import chefRoutes from "./routes/chefRoutes.js";
 import { startSubscriptionChecker } from "./middleware/subscriptionInfo.js";
 import Vendor from "./models/Vendor.js";
@@ -46,6 +47,8 @@ app.use("/api/auth", authRoutes);
 app.use("/api/admin", adminRoutes);
 app.use("/api/vendor", vendorRoutes);
 app.use("/api/public", publicRoutes);
+// Store-scoped alias (e.g. PUT /api/store/settings for the GPS geofence)
+app.use("/api/store", storeRoutes);
 app.use("/api/chef", chefRoutes);
 
 // =============================================

@@ -1,22 +1,109 @@
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Clock, ChefHat, Check, ArrowRight, User } from 'lucide-react';
+import { Clock, ChefHat, Check, ArrowRight, User, Zap } from 'lucide-react';
 import { getChefOrders, updateOrderStatus } from '../../api/chefApi';
 import NewOrderAlert from '../../components/orders/NewOrderAlert';
 import SoundAlertsToggle from '../../components/ui/SoundAlertsToggle';
+
+// A local status change wins over background polling for this long.
+const IN_FLIGHT_WINDOW_MS = 3000;
+const QUICK_PREP_MAX_MINUTES = 5;
+
+const getMaxItemPrep = (order) => {
+  const items = Array.isArray(order?.items) ? order.items : [];
+  if (items.length === 0) return Number(order?.estimatedPrepMinutes) || 10;
+
+  return Math.max(
+    ...items.map((item) => Number(item.prepTimeMinutes) || 10)
+  );
+};
+
+const getEstimate = (order) =>
+  Number(order?.estimatedPrepMinutes) || getMaxItemPrep(order) || 10;
+
+const isQuickPrepOrder = (order) =>
+  getMaxItemPrep(order) <= QUICK_PREP_MAX_MINUTES;
+
+const getElapsedMinutes = (createdAt, now = Date.now()) => {
+  if (!createdAt) return 0;
+  const diff = now - new Date(createdAt).getTime();
+  return Number.isFinite(diff) ? Math.max(0, Math.floor(diff / 60000)) : 0;
+};
+
+// green → amber (approaching) → red (over the quoted prep time)
+const getSlaTone = (order, now) => {
+  const neutral = {
+    badge: 'bg-background text-text-secondary border-border',
+    accent: '',
+  };
+
+  // Food is already out of the kitchen — no SLA pressure on ready tickets.
+  if (order.orderStatus === 'ready') return neutral;
+
+  const elapsed = getElapsedMinutes(order.createdAt, now);
+  const estimate = getEstimate(order);
+
+  if (elapsed >= estimate) {
+    return {
+      badge: 'bg-danger-soft text-danger border-danger/30',
+      accent: 'ring-2 ring-danger/40',
+    };
+  }
+
+  if (elapsed >= Math.max(1, Math.floor(estimate * 0.7))) {
+    return {
+      badge: 'bg-warning-soft text-warning border-warning/30',
+      accent: 'ring-2 ring-warning/30',
+    };
+  }
+
+  return neutral;
+};
 
 export default function ChefDashboard() {
   const [orders, setOrders] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState(null);
   const [toast, setToast] = useState(null);
+  const [now, setNow] = useState(Date.now());
+  const [busyIds, setBusyIds] = useState({});
+  const [prioritizeQuick, setPrioritizeQuick] = useState(() => {
+    try {
+      return localStorage.getItem('df-kds-prioritize-quick') === '1';
+    } catch {
+      return false;
+    }
+  });
+
   const fetchingRef = React.useRef(false);
+  // orderId -> { status, until } — survives renders without triggering them
+  const inFlightUpdates = React.useRef(new Map());
+
+  const applyInFlightStatuses = React.useCallback((list) => {
+    const map = inFlightUpdates.current;
+    const ts = Date.now();
+
+    for (const [id, entry] of map) {
+      if (entry.until <= ts) map.delete(id);
+    }
+
+    if (map.size === 0) return list;
+
+    return list.map((order) => {
+      const entry = map.get(String(order._id));
+      if (!entry) return order;
+      if (order.orderStatus === entry.status) return order;
+
+      // Background poll is stale — keep the status the chef just set.
+      return { ...order, orderStatus: entry.status };
+    });
+  }, []);
 
   const fetchOrders = React.useCallback(async (showError = true) => {
     // Prevent overlapping fetch chains (critical during cold-start retries)
     if (fetchingRef.current) return;
     fetchingRef.current = true;
-    
+
     try {
       if (showError) setError(null);
       const res = await getChefOrders();
@@ -25,7 +112,7 @@ export default function ChefDashboard() {
         : Array.isArray(res.data?.orders)
         ? res.data.orders
         : [];
-      setOrders(orderList);
+      setOrders(applyInFlightStatuses(orderList));
       setError(null); // Clear any previous error on success
     } catch (err) {
       console.error('[ChefDashboard] Fetch error:', err?.response?.status, err?.response?.data || err.message);
@@ -42,7 +129,7 @@ export default function ChefDashboard() {
       fetchingRef.current = false;
       setIsLoading(false);
     }
-  }, []);
+  }, [applyInFlightStatuses]);
 
   useEffect(() => {
     fetchOrders();
@@ -50,6 +137,20 @@ export default function ChefDashboard() {
     const interval = setInterval(() => fetchOrders(false), 4000);
     return () => clearInterval(interval);
   }, [fetchOrders]);
+
+  // Live elapsed timers on every ticket
+  useEffect(() => {
+    const tick = setInterval(() => setNow(Date.now()), 10000);
+    return () => clearInterval(tick);
+  }, []);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('df-kds-prioritize-quick', prioritizeQuick ? '1' : '0');
+    } catch {
+      /* storage unavailable — the toggle still works for this session */
+    }
+  }, [prioritizeQuick]);
 
   // Listen for socket events and refetch immediately
   useEffect(() => {
@@ -78,14 +179,45 @@ export default function ChefDashboard() {
   }, [fetchOrders]);
 
   const handleStatusUpdate = async (id, newStatus) => {
+    const key = String(id);
+
+    // Optimistic: paint the new status immediately and remember it for 3s so a
+    // poll that started before the PATCH cannot bounce the card back.
+    inFlightUpdates.current.set(key, {
+      status: newStatus,
+      until: Date.now() + IN_FLIGHT_WINDOW_MS,
+    });
+    setOrders((prev) =>
+      prev.map((o) => (String(o._id) === key ? { ...o, orderStatus: newStatus } : o))
+    );
+    setBusyIds((prev) => ({ ...prev, [key]: true }));
+
     try {
-      // Optimistic update
-      setOrders(prev => prev.map(o => o._id === id ? { ...o, orderStatus: newStatus } : o));
-      await updateOrderStatus(id, newStatus);
+      const res = await updateOrderStatus(id, newStatus);
+      const saved = res?.data?.order;
+
+      if (saved?.orderStatus) {
+        inFlightUpdates.current.set(key, {
+          status: saved.orderStatus,
+          until: Date.now() + IN_FLIGHT_WINDOW_MS,
+        });
+        setOrders((prev) =>
+          prev.map((o) =>
+            String(o._id) === key ? { ...o, orderStatus: saved.orderStatus } : o
+          )
+        );
+      }
     } catch (err) {
       console.error(err);
-      // Rollback on failure
+      // Rollback on failure — the server never accepted the change
+      inFlightUpdates.current.delete(key);
       fetchOrders();
+    } finally {
+      setBusyIds((prev) => {
+        const next = { ...prev };
+        delete next[key];
+        return next;
+      });
     }
   };
 
@@ -99,18 +231,25 @@ export default function ChefDashboard() {
     }
   };
 
-  const getTimeElapsed = (createdAt) => {
-    const minutes = Math.floor((new Date() - new Date(createdAt)) / 60000);
-    if (minutes < 1) return 'Just now';
-    return `${minutes}m ago`;
-  };
-
   const columns = [
     { id: 'pending', title: 'New Orders', bgColor: 'bg-surface/50 border-primary/20' },
     { id: 'accepted', title: 'Accepted', bgColor: 'bg-surface/50 border-info/25' },
     { id: 'preparing', title: 'Preparing', bgColor: 'bg-surface/50 border-warning/25' },
     { id: 'ready', title: 'Ready', bgColor: 'bg-surface/50 border-success/20' }
   ];
+
+  // FIFO by default; the quick-prep toggle floats short tickets to the top
+  // while keeping each group first-in-first-out.
+  const sortColumn = (list) =>
+    [...list].sort((a, b) => {
+      if (prioritizeQuick) {
+        const qa = isQuickPrepOrder(a) ? 0 : 1;
+        const qb = isQuickPrepOrder(b) ? 0 : 1;
+        if (qa !== qb) return qa - qb;
+      }
+
+      return new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
+    });
 
   if (isLoading && orders.length === 0) {
     return (
@@ -153,7 +292,7 @@ export default function ChefDashboard() {
             </div>
           </div>
         </div>
-        
+
         <div className="flex items-center gap-6">
           <SoundAlertsToggle />
 
@@ -180,9 +319,50 @@ export default function ChefDashboard() {
           </div>
         )}
 
+        {/* Smart queue controls */}
+        <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-surface px-4 py-3">
+          <div className="flex items-center gap-2 text-xs font-medium text-text-secondary">
+            <Clock className="h-4 w-4 text-text-muted" />
+            Oldest orders first (FIFO)
+            <span className="text-text-muted">•</span>
+            <span className="inline-flex items-center gap-1 text-warning">
+              amber = approaching SLA
+            </span>
+            <span className="text-text-muted">•</span>
+            <span className="inline-flex items-center gap-1 text-danger">
+              red = over prep time
+            </span>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setPrioritizeQuick((prev) => !prev)}
+            className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-bold transition-colors ${
+              prioritizeQuick
+                ? 'border-primary bg-primary text-white shadow-sm'
+                : 'border-border bg-surface-elevated text-text-secondary hover:border-primary/40 hover:text-text-primary'
+            }`}
+            aria-pressed={prioritizeQuick}
+          >
+            <Zap className="h-3.5 w-3.5" />
+            Prioritize Quick Orders
+            <span
+              className={`ml-1 h-4 w-7 rounded-full p-0.5 transition-colors ${
+                prioritizeQuick ? 'bg-white/30' : 'bg-surface-muted'
+              }`}
+            >
+              <span
+                className={`block h-3 w-3 rounded-full bg-white shadow-sm transition-transform ${
+                  prioritizeQuick ? 'translate-x-3' : 'translate-x-0'
+                }`}
+              />
+            </span>
+          </button>
+        </div>
+
         <div className="flex gap-6 h-full min-w-max">
           {columns.map(col => {
-            const colOrders = orders.filter(o => o.orderStatus === col.id).sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt));
+            const colOrders = sortColumn(orders.filter(o => o.orderStatus === col.id));
             return (
               <div key={col.id} className={`w-80 flex flex-col rounded-2xl border ${col.bgColor} shadow-xl overflow-hidden`}>
                 <div className="px-5 py-4 border-b border-border/50 bg-surface-muted backdrop-blur flex justify-between items-center sticky top-0 z-10">
@@ -191,13 +371,13 @@ export default function ChefDashboard() {
                     {colOrders.length}
                   </span>
                 </div>
-                
+
                 <div className="flex-1 p-4 overflow-y-auto custom-scrollbar space-y-4">
                   <AnimatePresence mode="popLayout">
                     {colOrders.length === 0 ? (
-                      <motion.div 
-                        initial={{ opacity: 0 }} 
-                        animate={{ opacity: 1 }} 
+                      <motion.div
+                        initial={{ opacity: 0 }}
+                        animate={{ opacity: 1 }}
                         className="h-32 flex items-center justify-center text-text-muted text-sm border-2 border-dashed border-border/50 rounded-xl"
                       >
                         No orders
@@ -205,6 +385,13 @@ export default function ChefDashboard() {
                     ) : (
                       colOrders.map(order => {
                         const action = getActionInfo(order.orderStatus);
+                        const orderKey = String(order._id);
+                        const isBusy = !!busyIds[orderKey];
+                        const elapsed = getElapsedMinutes(order.createdAt, now);
+                        const estimate = getEstimate(order);
+                        const sla = getSlaTone(order, now);
+                        const quick = isQuickPrepOrder(order);
+
                         return (
                           <motion.div
                             layout
@@ -213,7 +400,7 @@ export default function ChefDashboard() {
                             animate={{ opacity: 1, scale: 1 }}
                             exit={{ opacity: 0, scale: 0.9 }}
                             transition={{ type: "spring", stiffness: 350, damping: 25 }}
-                            className="bg-surface-elevated border border-border hover:border-primary/30 transition-colors rounded-xl p-4 shadow-lg relative group"
+                            className={`bg-surface-elevated border border-border hover:border-primary/30 transition-colors rounded-xl p-4 shadow-lg relative group ${sla.accent}`}
                           >
                             <div className="flex justify-between items-start mb-3">
                               <div>
@@ -222,9 +409,16 @@ export default function ChefDashboard() {
                                   {order.tableId?.tableNumber ? `Table ${order.tableId.tableNumber}` : 'Takeaway'}
                                 </div>
                               </div>
-                              <div className="flex items-center gap-1.5 text-xs font-medium text-text-secondary bg-background px-2 py-1 rounded-lg border border-border">
-                                <Clock className="w-3.5 h-3.5" />
-                                {getTimeElapsed(order.createdAt)}
+                              <div className="flex flex-col items-end gap-1.5">
+                                <div className={`flex items-center gap-1.5 text-xs font-bold px-2 py-1 rounded-lg border ${sla.badge}`}>
+                                  <Clock className="w-3.5 h-3.5" />
+                                  {elapsed}m / {estimate}m est.
+                                </div>
+                                {quick && (
+                                  <span className="inline-flex items-center gap-1 rounded-md bg-warning-soft px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-warning border border-warning/30">
+                                    <Zap className="w-3 h-3" /> Quick Prep
+                                  </span>
+                                )}
                               </div>
                             </div>
 
@@ -235,6 +429,9 @@ export default function ChefDashboard() {
                                     <span className="text-primary font-bold">{item.quantity}×</span>
                                     {item.name || 'Unknown Item'}
                                   </div>
+                                  <span className="shrink-0 text-[10px] font-semibold text-text-muted">
+                                    {Number(item.prepTimeMinutes) || 10}m
+                                  </span>
                                 </div>
                               ))}
                             </div>
@@ -252,9 +449,10 @@ export default function ChefDashboard() {
                               {action && (
                                 <button
                                   onClick={() => handleStatusUpdate(order._id, action.nextStatus)}
-                                  className={`flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl font-bold text-sm shadow-md transition-all active:scale-95 ${action.color}`}
+                                  disabled={isBusy}
+                                  className={`flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl font-bold text-sm shadow-md transition-all active:scale-95 disabled:opacity-70 disabled:cursor-wait ${action.color}`}
                                 >
-                                  {action.label}
+                                  {isBusy ? 'Saving…' : action.label}
                                   {action.nextStatus === 'completed' ? <Check className="w-4 h-4" /> : <ArrowRight className="w-4 h-4" />}
                                 </button>
                               )}

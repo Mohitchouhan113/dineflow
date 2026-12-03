@@ -37,6 +37,19 @@ const menuItemSchema = new mongoose.Schema(
       default: "",
     },
 
+    imagePublicId: {
+      type: String,
+      default: "",
+    },
+
+    // Kitchen estimate used to order / colour the KDS tickets
+    prepTimeMinutes: {
+      type: Number,
+      default: 10,
+      min: 1,
+      max: 240,
+    },
+
     foodType: {
       type: String,
       enum: ["veg", "nonVeg"],
@@ -52,15 +65,6 @@ const menuItemSchema = new mongoose.Schema(
       type: Boolean,
       default: true,
     },
-    image: {
-  type: String,
-  default: "",
-},
-
-imagePublicId: {
-  type: String,
-  default: "",
-},
   },
   {
     timestamps: true,

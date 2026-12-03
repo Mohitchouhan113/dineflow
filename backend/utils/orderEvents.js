@@ -42,6 +42,7 @@ export const serializeOrder = (order, table) => {
       Math.round((order.totalAmount - (order.amountPaid || 0)) * 100) / 100
     ),
     batchCount: order.batchCount || 1,
+    estimatedPrepMinutes: order.estimatedPrepMinutes || 10,
     subtotal: order.subtotal,
     tax: order.tax,
     items: (order.items || []).map((item) => ({
@@ -50,6 +51,7 @@ export const serializeOrder = (order, table) => {
       price: item.price,
       total: item.total,
       batchNumber: item.batchNumber || 1,
+      prepTimeMinutes: item.prepTimeMinutes || 10,
     })),
     customerNote: order.customerNote || "",
     autoAcceptAt: order.autoAcceptAt || null,
@@ -98,6 +100,7 @@ export const emitOrderAddon = (io, { order, table, batchNumber, newItems }) => {
       price: item.price,
       total: item.total,
       batchNumber: item.batchNumber || batchNumber,
+      prepTimeMinutes: item.prepTimeMinutes || 10,
     })),
   };
 

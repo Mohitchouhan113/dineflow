@@ -6,6 +6,7 @@ import Category from "../models/Category.js";
 import MenuItem from "../models/MenuItem.js";
 import Order from "../models/Order.js";
 import { emitOrderUpdated } from "../utils/orderEvents.js";
+import { isValidCoordinate } from "../utils/geo.js";
 
 // ==============================
 // GET PUBLIC MENU
@@ -77,6 +78,11 @@ export const getPublicMenu = async (req, res) => {
       )
       .sort({ createdAt: 1 });
 
+    // Coordinates may be stored as strings by older documents — normalise them
+    // (a null coordinate must never become 0,0 and enable the geofence).
+    const vendorLat = vendor.latitude == null ? NaN : Number(vendor.latitude);
+    const vendorLng = vendor.longitude == null ? NaN : Number(vendor.longitude);
+
     res.status(200).json({
       success: true,
 
@@ -93,9 +99,8 @@ export const getPublicMenu = async (req, res) => {
         // Lets the QR menu request GPS only when the restaurant enabled it
         geofencingEnabled:
           !!vendor.enableGeofencing &&
-          Number.isFinite(vendor.latitude) &&
-          Number.isFinite(vendor.longitude),
-        geofenceRadiusMeters: vendor.geofenceRadiusMeters || 150,
+          isValidCoordinate(vendorLat, vendorLng),
+        geofenceRadiusMeters: Number(vendor.geofenceRadiusMeters) || 150,
       },
 
       table: {

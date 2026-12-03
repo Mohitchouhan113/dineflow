@@ -69,7 +69,12 @@ router.patch("/chefs/:id/status", updateChefStatus);
 // CATEGORY ROUTES
 // ==============================
 
-router.post("/categories", enforcePlanLimit("categories"), createCategory);
+router.post(
+  "/categories",
+  enforcePlanLimit("categories"),
+  upload.single("image"),
+  createCategory
+);
 
 // Seeding defaults is idempotent and only fills in the starter set, so it is
 // not gated by the category plan limit.
@@ -79,7 +84,11 @@ router.get("/categories", getAllCategories);
 
 router.get("/categories/:id", getCategoryById);
 
-router.put("/categories/:id", updateCategory);
+router.put(
+  "/categories/:id",
+  upload.single("image"),
+  updateCategory
+);
 
 router.patch(
   "/categories/:id/status",

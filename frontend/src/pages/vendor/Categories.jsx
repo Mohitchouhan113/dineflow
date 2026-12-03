@@ -6,6 +6,7 @@ import { Card, CardContent } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
 import { Modal } from '../../components/ui/Modal';
+import ImageUploader from '../../components/ui/ImageUploader';
 import api from '../../api/axios';
 import useSubscriptionLimits from '../../hooks/useSubscriptionLimits';
 
@@ -37,6 +38,9 @@ export default function Categories() {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingCat, setEditingCat] = useState(null);
   const [formData, setFormData] = useState({ name: '', description: '', image: '' });
+  const [imageFile, setImageFile] = useState(null);
+  const [imagePreview, setImagePreview] = useState('');
+  const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState('');
   const [fetchError, setFetchError] = useState('');
 
@@ -69,17 +73,36 @@ export default function Categories() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (isSaving) return;
     setError('');
+
     try {
-      if (editingCat) {
-        await api.put(`/api/vendor/categories/${editingCat._id}`, formData);
-      } else {
-        await api.post('/api/vendor/categories', formData);
+      setIsSaving(true);
+
+      // Multipart so a picked file can travel with the rest of the form.
+      const data = new FormData();
+      data.append('name', formData.name.trim());
+      data.append('description', formData.description || '');
+      data.append('imageUrl', formData.image || '');
+
+      if (imageFile) {
+        data.append('image', imageFile);
       }
+
+      if (editingCat) {
+        await api.put(`/api/vendor/categories/${editingCat._id}`, data);
+      } else {
+        await api.post('/api/vendor/categories', data);
+      }
+
       setIsModalOpen(false);
+      setImageFile(null);
+      setImagePreview('');
       fetchCategories();
     } catch (err) {
       setError(err.response?.data?.message || 'Failed to save category');
+    } finally {
+      setIsSaving(false);
     }
   };
 
@@ -97,14 +120,25 @@ export default function Categories() {
 
   const openModal = (cat = null) => {
     setError('');
+    setImageFile(null);
     if (cat) {
       setEditingCat(cat);
       setFormData({ name: cat.name, description: cat.description || '', image: cat.image || '' });
+      setImagePreview(cat.image || '');
     } else {
       setEditingCat(null);
       setFormData({ name: '', description: '', image: '' });
+      setImagePreview('');
     }
     setIsModalOpen(true);
+  };
+
+  const closeModal = () => {
+    if (isSaving) return;
+    setIsModalOpen(false);
+    setImageFile(null);
+    setImagePreview('');
+    setError('');
   };
 
   const safeCategories = Array.isArray(categories) ? categories : [];
@@ -191,7 +225,7 @@ export default function Categories() {
         )}
       </div>
 
-      <Modal isOpen={isModalOpen} onClose={() => setIsModalOpen(false)} title={editingCat ? 'Edit Category' : 'Add Category'}>
+      <Modal isOpen={isModalOpen} onClose={closeModal} title={editingCat ? 'Edit Category' : 'Add Category'}>
         <form onSubmit={handleSubmit} className="space-y-4">
           {error && (
             <div className="p-3 bg-danger-soft border border-danger/20 rounded-lg text-danger text-sm">{error}</div>
@@ -209,13 +243,40 @@ export default function Categories() {
               placeholder="Description (optional)" 
             />
           </div>
+          <div className="space-y-2">
+            <label className="text-sm font-medium text-text-primary">Category Image</label>
+            <ImageUploader
+              previewUrl={imagePreview}
+              disabled={isSaving}
+              onFileSelected={(file, preview) => {
+                setImageFile(file);
+                setImagePreview(preview);
+                setFormData((prev) => ({ ...prev, image: '' }));
+              }}
+              onRemove={() => {
+                setImageFile(null);
+                setImagePreview(editingCat?.image || '');
+                setFormData((prev) => ({ ...prev, image: editingCat?.image || '' }));
+              }}
+            />
+          </div>
           <div className="space-y-1.5">
-            <label className="text-sm font-medium text-text-primary">Image URL</label>
-            <Input value={formData.image} onChange={e => setFormData({...formData, image: e.target.value})} placeholder="https://..." />
+            <label className="text-sm font-medium text-text-primary">Image URL <span className="font-normal text-text-muted">(optional)</span></label>
+            <Input
+              value={formData.image}
+              disabled={isSaving}
+              onChange={e => {
+                setFormData({ ...formData, image: e.target.value });
+                setImageFile(null);
+                setImagePreview(e.target.value);
+              }}
+              placeholder="https://..."
+            />
+            <p className="text-[11px] text-text-muted">Used only when no file is uploaded above.</p>
           </div>
           <div className="pt-4 flex justify-end gap-3">
-            <Button type="button" variant="ghost" onClick={() => setIsModalOpen(false)}>Cancel</Button>
-            <Button type="submit" variant="primary">Save Category</Button>
+            <Button type="button" variant="ghost" disabled={isSaving} onClick={closeModal}>Cancel</Button>
+            <Button type="submit" variant="primary" isLoading={isSaving} disabled={isSaving}>Save Category</Button>
           </div>
         </form>
       </Modal>

@@ -25,6 +25,24 @@ import {
 
 const round2 = (value) => Math.round(value * 100) / 100;
 
+const DEFAULT_PREP_MINUTES = 10;
+
+/**
+ * Kitchen estimate for a round: the longest item prep time plus a small
+ * buffer per extra item so multi-dish batches are not under-quoted.
+ */
+const estimatePrepMinutes = (items = []) => {
+  if (!items.length) return DEFAULT_PREP_MINUTES;
+
+  const longest = Math.max(
+    ...items.map((item) => Number(item.prepTimeMinutes) || DEFAULT_PREP_MINUTES)
+  );
+
+  const buffer = Math.min(10, Math.max(0, items.length - 1) * 2);
+
+  return Math.min(240, longest + buffer);
+};
+
 // ==============================
 // VENDOR DASHBOARD SUMMARY
 // ==============================
@@ -307,9 +325,11 @@ export const placeOrder = async (req, res) => {
     // GEOFENCE — counter orders must come from inside the restaurant
     // Online orders are already paid upfront, so they skip this check.
     // ==========================================
+    const vendorLat = vendor.latitude == null ? NaN : Number(vendor.latitude);
+    const vendorLng = vendor.longitude == null ? NaN : Number(vendor.longitude);
+
     const geofenceConfigured =
-      !!vendor.enableGeofencing &&
-      isValidCoordinate(vendor.latitude, vendor.longitude);
+      !!vendor.enableGeofencing && isValidCoordinate(vendorLat, vendorLng);
 
     if (normalizedPaymentMethod !== "online" && geofenceConfigured) {
       const customerLat = Number(latitude);
@@ -328,8 +348,8 @@ export const placeOrder = async (req, res) => {
       const distance = haversineDistanceMeters(
         customerLat,
         customerLng,
-        vendor.latitude,
-        vendor.longitude
+        vendorLat,
+        vendorLng
       );
 
       if (distance > radius) {
@@ -393,6 +413,8 @@ export const placeOrder = async (req, res) => {
         quantity: numericQuantity,
         price: menuItem.price,
         total: itemTotal,
+        prepTimeMinutes:
+          Number(menuItem.prepTimeMinutes) || DEFAULT_PREP_MINUTES,
       });
     }
 
@@ -423,6 +445,8 @@ export const placeOrder = async (req, res) => {
       runningOrder.tax = round2(newSubtotal * 0.05);
       runningOrder.totalAmount = round2(newSubtotal + runningOrder.tax);
       runningOrder.batchCount = batchNumber;
+      // Only the new round needs cooking, so quote its prep time.
+      runningOrder.estimatedPrepMinutes = estimatePrepMinutes(roundItems);
 
       // The new round has to be cooked, so put the tab back in the queue.
       runningOrder.orderStatus = "pending";
@@ -518,6 +542,7 @@ export const placeOrder = async (req, res) => {
       customerNote: customerNote?.trim() || "",
       deviceId: normalizedDeviceId,
       autoAcceptAt,
+      estimatedPrepMinutes: estimatePrepMinutes(finalItems),
     });
 
     // Any QR order (online or pay-at-counter) occupies the table immediately.
@@ -807,10 +832,13 @@ export const updateOrderStatus = async (req, res) => {
       });
     }
 
-    const order = await Order.findOne({
-      _id: req.params.id,
-      vendorId: req.user.vendorId,
-    });
+    // Atomic write: the status is saved in a single findOneAndUpdate so a slow
+    // background poll can never resurrect the previous status.
+    const order = await Order.findOneAndUpdate(
+      { _id: req.params.id, vendorId: req.user.vendorId },
+      { $set: { orderStatus: status } },
+      { new: true }
+    ).populate("tableId", "tableNumber");
 
     if (!order) {
       return res.status(404).json({
@@ -819,12 +847,8 @@ export const updateOrderStatus = async (req, res) => {
       });
     }
 
-    order.orderStatus = status;
-
-    await order.save();
-
     // Cancelling/completing an order can release its table
-    const table = await syncTableStatus(order.tableId);
+    const table = await syncTableStatus(order.tableId?._id || order.tableId);
 
     res.status(200).json({
       success: true,

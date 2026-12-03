@@ -1,12 +1,39 @@
 import Category from "../models/Category.js";
+import cloudinary, {
+  uploadToCloudinary,
+} from "../config/cloudinary.js";
 import { ensureDefaultCategories } from "../utils/defaultCategories.js";
+
+// Uploaded file wins; otherwise an image URL typed in the modal is stored as-is.
+const resolveCategoryImage = async (file, imageUrl) => {
+  if (file) {
+    const uploaded = await uploadToCloudinary(file.buffer);
+    return { image: uploaded.secure_url, imagePublicId: uploaded.public_id };
+  }
+
+  if (typeof imageUrl === "string") {
+    return { image: imageUrl.trim(), imagePublicId: "" };
+  }
+
+  return null;
+};
+
+const destroyCategoryImage = async (publicId) => {
+  if (!publicId) return;
+  try {
+    await cloudinary.uploader.destroy(publicId);
+  } catch (error) {
+    console.error("Old category image delete error:", error);
+  }
+};
 
 // ==============================
 // CREATE CATEGORY
 // ==============================
 export const createCategory = async (req, res) => {
   try {
-    const { name, description } = req.body;
+    const { name, description, image, imageUrl } = req.body;
+    const imageValue = imageUrl !== undefined ? imageUrl : image;
 
     if (!name?.trim()) {
       return res.status(400).json({
@@ -34,10 +61,13 @@ export const createCategory = async (req, res) => {
       });
     }
 
+    const uploadedImage = await resolveCategoryImage(req.file, imageValue);
+
     const category = await Category.create({
       vendorId: req.user.vendorId,
       name: name.trim(),
       description: description?.trim() || "",
+      ...(uploadedImage || {}),
     });
 
     res.status(201).json({
@@ -153,7 +183,8 @@ export const getCategoryById = async (req, res) => {
 // ==============================
 export const updateCategory = async (req, res) => {
   try {
-    const { name, description } = req.body;
+    const { name, description, image, imageUrl } = req.body;
+    const imageValue = imageUrl !== undefined ? imageUrl : image;
 
     const category = await Category.findOne({
       _id: req.params.id,
@@ -186,6 +217,17 @@ export const updateCategory = async (req, res) => {
 
     if (description !== undefined) {
       category.description = description.trim();
+    }
+
+    if (req.file || imageValue !== undefined) {
+      const uploadedImage = await resolveCategoryImage(req.file, imageValue);
+
+      // Skip a no-op save so an unchanged Cloudinary image is never deleted.
+      if (uploadedImage && uploadedImage.image !== category.image) {
+        await destroyCategoryImage(category.imagePublicId);
+        category.image = uploadedImage.image;
+        category.imagePublicId = uploadedImage.imagePublicId;
+      }
     }
 
     await category.save();

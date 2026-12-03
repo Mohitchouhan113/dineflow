@@ -37,6 +37,13 @@ const orderItemSchema = new mongoose.Schema(
       default: 1,
       min: 1,
     },
+
+    // Kitchen prep estimate snapshotted from the menu item at order time
+    prepTimeMinutes: {
+      type: Number,
+      default: 10,
+      min: 1,
+    },
   },
   {
     _id: false,
@@ -91,6 +98,13 @@ const orderSchema = new mongoose.Schema(
     batchCount: {
       type: Number,
       default: 1,
+      min: 1,
+    },
+
+    // Longest item prep time + a small buffer for multi-item batches
+    estimatedPrepMinutes: {
+      type: Number,
+      default: 10,
       min: 1,
     },
 
