@@ -3,6 +3,7 @@ import { Outlet, useLocation } from 'react-router-dom';
 import Sidebar from './Sidebar';
 import Topbar from './Topbar';
 import SubscriptionBanner from '../ui/SubscriptionBanner';
+import NewOrderAlert from '../orders/NewOrderAlert';
 import { cn } from '../../utils/cn';
 
 export default function DashboardLayout() {
@@ -37,6 +38,7 @@ export default function DashboardLayout() {
           <div className="mx-auto w-full max-w-[1400px] space-y-5">
             <SubscriptionBanner />
             <Outlet />
+            <NewOrderAlert mode="vendor" />
           </div>
         </main>
       </div>

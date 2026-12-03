@@ -4,7 +4,6 @@ import { Card, CardContent } from '../../components/ui/Card';
 import { StatusBadge } from '../../components/ui/StatusBadge';
 import { ShoppingBag, RefreshCw, Clock, CreditCard, Banknote, Filter, ChevronDown, ChevronUp, StickyNote, Check } from 'lucide-react';
 import api from '../../api/axios';
-import NewOrderAlert from '../../components/orders/NewOrderAlert';
 
 const STATUS_TABS = [
   { key: 'all', label: 'All' },
@@ -51,11 +50,20 @@ function PaymentStatusBadge({ status }) {
   const styles = {
     paid: 'bg-success/10 text-success border-success/20',
     pending: 'bg-primary/10 text-primary border-primary/20',
+    counter_requested: 'bg-amber-50 text-amber-700 border-amber-200',
     failed: 'bg-danger-soft text-danger border-danger/20',
   };
+  const label =
+    status === 'paid'
+      ? 'Paid'
+      : status === 'failed'
+      ? 'Failed'
+      : status === 'counter_requested'
+      ? 'Cash Payment Requested'
+      : 'Pending';
   return (
     <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold border ${styles[status] || styles.pending}`}>
-      {status === 'paid' ? 'Paid' : status === 'failed' ? 'Failed' : 'Pending'}
+      {label}
     </span>
   );
 }
@@ -215,8 +223,8 @@ function OrderCard({ order, onPaymentUpdate, onStatusUpdate }) {
               </div>
             )}
 
-            {/* Mark as Paid for cash pending */}
-            {['cash', 'counter'].includes(order.paymentMethod) && order.paymentStatus === 'pending' && (
+            {/* Mark as Paid for cash pending (one-click settlement) */}
+            {['cash', 'counter'].includes(order.paymentMethod) && ['pending', 'counter_requested'].includes(order.paymentStatus) && (
               <div className="mt-3 pt-3 border-t border-border/50">
                 <button
                   onClick={handleMarkAsPaid}
@@ -341,7 +349,6 @@ export default function Orders() {
 
   return (
     <div className="space-y-6">
-      <NewOrderAlert mode="vendor" />
 
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">

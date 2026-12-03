@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { CheckCircle2, Receipt, ArrowLeft, Clock, Plus, CreditCard } from 'lucide-react';
+import { CheckCircle2, Receipt, ArrowLeft, Clock, Plus, CreditCard, Banknote } from 'lucide-react';
 import socket from '../../socket/socket';
 import api from '../../api/axios';
 import { createPayment, verifyPayment } from '../../api/publicApi';
@@ -58,6 +58,8 @@ export default function OrderSuccess() {
   };
 
   const [paying, setPaying] = useState(false);
+  const [requestingCash, setRequestingCash] = useState(false);
+  const counterRequested = paymentStatus === 'counter_requested';
 
   const loadRazorpayScript = () =>
     new Promise((resolve) => {
@@ -116,6 +118,25 @@ export default function OrderSuccess() {
       console.error('Settle bill error:', err);
       alert(err.response?.data?.message || 'Could not start the payment.');
       setPaying(false);
+    }
+  };
+
+  const handleRequestCounterPayment = async () => {
+    if (!currentOrderId || requestingCash || counterRequested) return;
+
+    try {
+      setRequestingCash(true);
+      await api.post(`/api/public/orders/${currentOrderId}/counter-payment`);
+      setPaymentStatus('counter_requested');
+      setMethod('Counter');
+    } catch (err) {
+      console.error('Counter payment request error:', err);
+      alert(
+        err.response?.data?.message ||
+          'Could not send the cash request. Please tell the staff.'
+      );
+    } finally {
+      setRequestingCash(false);
     }
   };
 
@@ -343,6 +364,8 @@ export default function OrderSuccess() {
             >
               {paymentStatus === 'paid'
                 ? 'Paid Online'
+                : paymentStatus === 'counter_requested'
+                ? 'Cash Payment Requested'
                 : order.paymentMethod === 'online'
                 ? 'Online • processing'
                 : 'Pay at Counter'}
@@ -391,20 +414,41 @@ export default function OrderSuccess() {
 
         {amountDue > 0 && (
           <>
+            {counterRequested && (
+              <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-center text-[12.5px] font-semibold text-amber-800">
+                Please pay ₹{amountDue.toFixed(2)} in cash at the counter
+              </div>
+            )}
+
             <button
               type="button"
               onClick={handleSettleOnline}
-              disabled={paying}
-              className="flex w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 py-3 text-sm font-bold text-white transition-colors hover:bg-primary-hover disabled:opacity-60"
+              disabled={paying || paymentStatus === 'paid'}
+              className="flex w-full items-center justify-center gap-2 rounded-xl px-4 py-3 text-sm font-bold text-white transition-opacity hover:opacity-90 disabled:opacity-60"
+              style={{ backgroundColor: '#5B4CE6' }}
             >
               <CreditCard className="w-4 h-4" />
               {paying
                 ? "Opening payment…"
-                : `Settle & Pay Final Bill · ₹${amountDue.toFixed(2)}`}
+                : `💳 Pay Online Now • ₹${amountDue.toFixed(2)}`}
             </button>
-            <p className="text-center text-[11.5px] text-[#6B7280]">
-              Prefer the counter? You can also pay ₹{amountDue.toFixed(2)} at the desk.
-            </p>
+
+            <button
+              type="button"
+              onClick={handleRequestCounterPayment}
+              disabled={
+                requestingCash || counterRequested || paymentStatus === 'paid'
+              }
+              className="flex w-full items-center justify-center gap-2 rounded-xl border bg-white px-4 py-3 text-sm font-bold text-[#111827] transition-colors hover:bg-[#F7F8FA] disabled:opacity-60"
+              style={{ borderColor: '#E8ECF4' }}
+            >
+              <Banknote className="w-4 h-4" />
+              {requestingCash
+                ? "Sending request…"
+                : counterRequested
+                ? "Cash payment requested"
+                : `💵 Pay Cash at Counter • ₹${amountDue.toFixed(2)}`}
+            </button>
           </>
         )}
       </motion.div>

@@ -5,6 +5,7 @@ import Table from "../models/Table.js";
 import Category from "../models/Category.js";
 import MenuItem from "../models/MenuItem.js";
 import Order from "../models/Order.js";
+import { emitOrderUpdated } from "../utils/orderEvents.js";
 
 // ==============================
 // GET PUBLIC MENU
@@ -175,6 +176,66 @@ export const getPublicOrder = async (req, res) => {
     });
   } catch (error) {
     console.error("Public Order Error:", error);
+    res.status(500).json({ success: false, message: "Server error" });
+  }
+};
+// ==============================
+// CUSTOMER REQUESTS TO PAY CASH AT THE COUNTER
+// ==============================
+export const requestCounterPayment = async (req, res) => {
+  try {
+    const { orderId } = req.params;
+
+    if (!mongoose.Types.ObjectId.isValid(orderId)) {
+      return res.status(400).json({ success: false, message: "Invalid order ID" });
+    }
+
+    const order = await Order.findById(orderId);
+
+    if (!order) {
+      return res.status(404).json({ success: false, message: "Order not found" });
+    }
+
+    if (order.orderStatus === "cancelled") {
+      return res.status(400).json({
+        success: false,
+        message: "This order was cancelled",
+      });
+    }
+
+    if (order.paymentStatus === "paid") {
+      return res.status(400).json({
+        success: false,
+        message: "This bill has already been paid",
+      });
+    }
+
+    const table = await Table.findById(order.tableId);
+
+    order.paymentMethod = "counter";
+    order.paymentStatus = "counter_requested";
+    await order.save();
+
+    const amountDue =
+      Math.round((order.totalAmount - (order.amountPaid || 0)) * 100) / 100;
+
+    res.status(200).json({
+      success: true,
+      message: `Please pay ₹${amountDue.toFixed(2)} in cash at the counter`,
+      amountDue,
+      order,
+      table,
+    });
+
+    // Let the vendor dashboard / orders screen highlight the request instantly.
+    try {
+      const io = req.app.get("io");
+      if (io) emitOrderUpdated(io, { order, table });
+    } catch (e) {
+      console.error("Socket emit counter-payment error:", e);
+    }
+  } catch (error) {
+    console.error("Counter Payment Request Error:", error);
     res.status(500).json({ success: false, message: "Server error" });
   }
 };

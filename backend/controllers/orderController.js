@@ -678,7 +678,12 @@ export const updatePaymentStatus = async (req, res) => {
       });
     }
 
-    const allowedStatuses = ["pending", "paid", "failed"];
+    const allowedStatuses = [
+      "pending",
+      "paid",
+      "failed",
+      "counter_requested",
+    ];
 
     if (!allowedStatuses.includes(paymentStatus)) {
       return res.status(400).json({
@@ -712,10 +717,13 @@ export const updatePaymentStatus = async (req, res) => {
       order.amountPaid = order.totalAmount;
     }
 
-    // Auto-complete pay-at-counter orders when the desk confirms payment
-    const isCounterOrder =
-      order.paymentMethod === "counter" || order.paymentMethod === "cash";
-    if (paymentStatus === "paid" && isCounterOrder && order.orderStatus !== "completed") {
+    // Settling the bill ends the dining session: complete the order so the
+    // table can be released, whichever way the guest paid.
+    if (
+      paymentStatus === "paid" &&
+      order.orderStatus !== "completed" &&
+      order.orderStatus !== "cancelled"
+    ) {
       order.orderStatus = "completed";
     }
 

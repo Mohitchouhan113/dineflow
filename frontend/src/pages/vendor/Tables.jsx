@@ -323,6 +323,25 @@ export default function Tables() {
         "success"
       );
 
+      // Instant card reset: green occupied → white available, ₹0.
+      const settledTable = res.data?.table;
+      setTables((prev) =>
+        prev.map((table) => {
+          if (table._id !== (settledTable?._id || activeTable?._id)) return table;
+          return {
+            ...table,
+            ...(settledTable || {}),
+            status: "available",
+            hasActiveOrder: false,
+            activeOrder: null,
+            activeOrderCount: 0,
+            activeTotal: 0,
+            unpaidTotal: 0,
+            occupiedSince: null,
+          };
+        })
+      );
+
       setActiveTable(null);
       setActiveOrder(null);
       await fetchTables(true);
@@ -354,6 +373,45 @@ export default function Tables() {
       await fetchTables(true);
     } catch (err) {
       console.error("Clear table error:", err);
+      showToast(
+        err.response?.data?.message || "Failed to clear the table",
+        "error"
+      );
+    } finally {
+      setIsSettling(false);
+    }
+  };
+
+  // Free an occupied card directly (front-desk quick action).
+  const releaseTableCard = async (table, event) => {
+    event?.stopPropagation?.();
+    if (!table) return;
+
+    try {
+      setIsSettling(true);
+      const res = await api.patch(`/api/vendor/tables/${table._id}/clear`);
+      showToast(res.data?.message || "Table cleared — now available", "success");
+
+      setTables((prev) =>
+        prev.map((item) =>
+          item._id === table._id
+            ? {
+                ...item,
+                status: "available",
+                hasActiveOrder: false,
+                activeOrder: null,
+                activeOrderCount: 0,
+                activeTotal: 0,
+                unpaidTotal: 0,
+                occupiedSince: null,
+              }
+            : item
+        )
+      );
+
+      await fetchTables(true);
+    } catch (err) {
+      console.error("Release table error:", err);
       showToast(
         err.response?.data?.message || "Failed to clear the table",
         "error"
@@ -646,6 +704,8 @@ export default function Tables() {
               (table.activeOrder && table.activeOrder.paymentStatus !== "paid");
             const amount = table.activeTotal || table.activeOrder?.totalAmount || 0;
             const since = table.occupiedSince || table.activeOrder?.createdAt;
+            const counterRequested =
+              table.activeOrder?.paymentStatus === "counter_requested";
 
             return (
               <motion.div
@@ -713,7 +773,9 @@ export default function Tables() {
                       {hasUnpaid ? (
                         <span className="inline-flex items-center gap-1 rounded-full bg-[#FFFBEB] px-2 py-1 text-[11px] font-bold text-[#D97706] ring-1 ring-[#FDE68A]">
                           <Banknote className="h-3 w-3" />
-                          Pay at Counter
+                          {counterRequested
+                            ? "Cash Payment Requested"
+                            : "Pay at Counter"}
                         </span>
                       ) : (
                         <span className="inline-flex items-center gap-1 rounded-full bg-white px-2 py-1 text-[11px] font-bold text-emerald-700 ring-1 ring-emerald-200">
@@ -724,6 +786,18 @@ export default function Tables() {
                         </span>
                       )}
                     </div>
+
+                    {!hasUnpaid && (
+                      <button
+                        type="button"
+                        onClick={(event) => releaseTableCard(table, event)}
+                        disabled={isSettling}
+                        className="mt-4 flex w-full items-center justify-center gap-2 rounded-lg border border-emerald-300 bg-white px-3 py-2 text-[12px] font-bold text-emerald-800 transition-colors hover:bg-emerald-50 disabled:opacity-60"
+                      >
+                        <CheckCircle2 className="h-3.5 w-3.5" />
+                        {isSettling ? "Clearing…" : "Clear / Free Table"}
+                      </button>
+                    )}
 
                     <div className="mt-auto flex items-center justify-between border-t border-emerald-200/70 pt-3 text-[12px] font-bold text-emerald-800">
                       <span className="inline-flex items-center gap-1.5">

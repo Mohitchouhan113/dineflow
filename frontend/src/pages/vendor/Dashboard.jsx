@@ -19,7 +19,6 @@ import { RevenueChart } from "../../components/dashboard/RevenueChart";
 import { LiveOrders } from "../../components/dashboard/LiveOrders";
 import { PopularItems } from "../../components/dashboard/PopularItems";
 import { RestaurantStatus } from "../../components/dashboard/RestaurantStatus";
-import NewOrderAlert from "../../components/orders/NewOrderAlert";
 import api from "../../api/axios";
 
 function capitalize(str) {
@@ -221,7 +220,6 @@ export default function Dashboard() {
 
   return (
     <div className="space-y-5">
-      <NewOrderAlert mode="vendor" />
 
       {/* Page header */}
       <motion.div

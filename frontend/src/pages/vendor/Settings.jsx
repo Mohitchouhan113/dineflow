@@ -370,41 +370,8 @@ export default function Settings() {
             </div>
           </Section>
 
-          {/* Business Settings */}
-          <Section icon={Clock} title="Business Settings">
-            <div className="space-y-1">
-              <Toggle
-                enabled={settings.isOpen}
-                onChange={v => updateField('isOpen', v)}
-                label={settings.isOpen ? 'Restaurant is Open' : 'Restaurant is Closed'}
-                description={settings.isOpen ? 'Your restaurant is accepting orders' : 'Orders are paused'}
-              />
-              <div className="border-t border-border/30 pt-4 grid grid-cols-2 gap-4">
-                <div className="space-y-1.5">
-                  <label className="text-sm font-medium text-text-primary">Opening Time</label>
-                  <Input
-                    type="time"
-                    value={settings.openingTime || '09:00'}
-                    onChange={e => updateField('openingTime', e.target.value)}
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <label className="text-sm font-medium text-text-primary">Closing Time</label>
-                  <Input
-                    type="time"
-                    value={settings.closingTime || '23:00'}
-                    onChange={e => updateField('closingTime', e.target.value)}
-                  />
-                </div>
-              </div>
-            </div>
-          </Section>
-        </div>
-
-        {/* RIGHT COLUMN */}
-        <div className="space-y-6">
-          {/* Anti-Fake Order Protection */}
-          <Section icon={ShieldCheck} title="Anti-Fake Order Protection">
+          {/* Anti-Fake Order Protection — directly below Restaurant Profile */}
+          <Section icon={ShieldCheck} title="Anti-Fake Order Protection (GPS Geofencing)">
             <div className="space-y-4">
               <div className="rounded-xl border border-border/40 bg-surface-muted p-3">
                 <div className="flex items-center justify-between gap-3">
@@ -421,7 +388,9 @@ export default function Settings() {
                         : 'bg-surface text-text-muted border-border'
                     }`}
                   >
-                    {settings.enableGeofencing && settings.latitude != null ? 'Active' : 'Off'}
+                    {settings.enableGeofencing && settings.latitude != null
+                      ? `Location Active (${settings.geofenceRadiusMeters ?? 150}m radius)`
+                      : 'Off'}
                   </span>
                 </div>
 
@@ -432,7 +401,7 @@ export default function Settings() {
                   className="w-full mt-3 gap-2"
                 >
                   {capturingLocation ? <Loader2 className="w-4 h-4 animate-spin" /> : <Crosshair className="w-4 h-4" />}
-                  {capturingLocation ? 'Capturing…' : '📍 Capture Restaurant Location'}
+                  {capturingLocation ? 'Capturing…' : '📍 Capture Current Restaurant Location'}
                 </Button>
 
                 {settings.latitude != null && settings.longitude != null ? (
@@ -469,6 +438,39 @@ export default function Settings() {
             </div>
           </Section>
 
+          {/* Business Settings */}
+          <Section icon={Clock} title="Business Settings">
+            <div className="space-y-1">
+              <Toggle
+                enabled={settings.isOpen}
+                onChange={v => updateField('isOpen', v)}
+                label={settings.isOpen ? 'Restaurant is Open' : 'Restaurant is Closed'}
+                description={settings.isOpen ? 'Your restaurant is accepting orders' : 'Orders are paused'}
+              />
+              <div className="border-t border-border/30 pt-4 grid grid-cols-2 gap-4">
+                <div className="space-y-1.5">
+                  <label className="text-sm font-medium text-text-primary">Opening Time</label>
+                  <Input
+                    type="time"
+                    value={settings.openingTime || '09:00'}
+                    onChange={e => updateField('openingTime', e.target.value)}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <label className="text-sm font-medium text-text-primary">Closing Time</label>
+                  <Input
+                    type="time"
+                    value={settings.closingTime || '23:00'}
+                    onChange={e => updateField('closingTime', e.target.value)}
+                  />
+                </div>
+              </div>
+            </div>
+          </Section>
+        </div>
+
+        {/* RIGHT COLUMN */}
+        <div className="space-y-6">
           {/* Order & Payment Settings */}
           <Section icon={CreditCard} title="Order & Payment Settings">
             <div className="space-y-4">
