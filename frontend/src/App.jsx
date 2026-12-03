@@ -3,6 +3,7 @@ import Login from './pages/auth/Login';
 import DashboardLayout from './components/layout/DashboardLayout';
 import Dashboard from './pages/vendor/Dashboard';
 import Chefs from './pages/vendor/Chefs';
+import Customers from './pages/vendor/Customers';
 import Categories from './pages/vendor/Categories';
 import Menu from './pages/vendor/Menu';
 import Tables from './pages/vendor/Tables';
@@ -16,6 +17,8 @@ import AdminVendors from './pages/admin/AdminVendors';
 import AdminVendorDetail from './pages/admin/AdminVendorDetail';
 import AdminPayments from './pages/admin/AdminPayments';
 import AdminAnalytics from './pages/admin/AdminAnalytics';
+import AdminPlans from './pages/admin/AdminPlans';
+import AdminBroadcasts from './pages/admin/AdminBroadcasts';
 import ChefDashboard from './pages/chef/ChefDashboard';
 import PublicMenu from './pages/public/PublicMenu';
 import OrderSuccess from './pages/public/OrderSuccess';
@@ -47,6 +50,8 @@ function App() {
             <Route path="vendors" element={<AdminVendors />} />
             <Route path="vendors/:vendorId" element={<AdminVendorDetail />} />
             <Route path="payments" element={<AdminPayments />} />
+            <Route path="plans" element={<AdminPlans />} />
+            <Route path="broadcasts" element={<AdminBroadcasts />} />
             <Route path="analytics" element={<AdminAnalytics />} />
             <Route path="*" element={<Navigate to="/admin/dashboard" replace />} />
           </Route>
@@ -58,6 +63,7 @@ function App() {
             <Route path="menu" element={<Menu />} />
             <Route path="categories" element={<Categories />} />
             <Route path="chefs" element={<Chefs />} />
+            <Route path="customers" element={<Customers />} />
             <Route path="tables" element={<Tables />} />
             <Route path="analytics" element={<Analytics />} />
             <Route path="billing" element={<Billing />} />

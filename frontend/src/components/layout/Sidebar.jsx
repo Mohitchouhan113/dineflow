@@ -3,11 +3,12 @@ import { NavLink, useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   LayoutDashboard, ShoppingBag, Utensils, ListTree, Users, QrCode,
-  TrendingUp, Settings, CreditCard, LogOut, Store, ChevronsLeft, ChevronsRight, ExternalLink,
+  TrendingUp, Settings, CreditCard, LogOut, Store, ChevronsLeft, ChevronsRight, ExternalLink, Contact,
 } from 'lucide-react';
 import { cn } from '../../utils/cn';
 import socket from '../../socket/socket';
 import api from '../../api/axios';
+import { clearAuth, readAuth, updateAuthUser } from '../../utils/authStorage';
 
 const navItems = [
   { icon: LayoutDashboard, label: 'Overview', path: '/vendor/dashboard' },
@@ -15,6 +16,7 @@ const navItems = [
   { icon: Utensils, label: 'Menu', path: '/vendor/menu' },
   { icon: ListTree, label: 'Categories', path: '/vendor/categories' },
   { icon: Users, label: 'Chefs', path: '/vendor/chefs' },
+  { icon: Contact, label: 'Customers', path: '/vendor/customers' },
   { icon: QrCode, label: 'Tables & QR', path: '/vendor/tables' },
   { icon: TrendingUp, label: 'Analytics', path: '/vendor/analytics' },
   { icon: CreditCard, label: 'Billing', path: '/vendor/billing' },
@@ -37,13 +39,13 @@ export default function Sidebar({ isOpen, setIsOpen, collapsed = false, onToggle
         city: res.data.city || '',
         isOpen: res.data.isOpen !== false,
       });
-      const user = JSON.parse(localStorage.getItem('user') || '{}');
-      user.vendorRestaurantName = res.data.restaurantName;
-      user.vendorCity = res.data.city;
-      user.vendorIsOpen = res.data.isOpen;
-      localStorage.setItem('user', JSON.stringify(user));
+      updateAuthUser({
+        vendorRestaurantName: res.data.restaurantName,
+        vendorCity: res.data.city,
+        vendorIsOpen: res.data.isOpen,
+      });
     } catch (err) {
-      const user = JSON.parse(localStorage.getItem('user') || '{}');
+      const user = readAuth('vendor').user || {};
       if (user.vendorRestaurantName) {
         setVendorInfo({
           restaurantName: user.vendorRestaurantName,
@@ -63,8 +65,7 @@ export default function Sidebar({ isOpen, setIsOpen, collapsed = false, onToggle
   }, [fetchVendorInfo]);
 
   const handleLogout = () => {
-    localStorage.removeItem('token');
-    localStorage.removeItem('user');
+    clearAuth();
     socket.disconnect();
     navigate('/login');
   };

@@ -1,11 +1,12 @@
 import React, { useState, useEffect } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { CheckCircle2, Receipt, ArrowLeft, Clock, Plus, CreditCard, Banknote } from 'lucide-react';
+import { CheckCircle2, Receipt, ArrowLeft, Clock, Plus, CreditCard, Banknote, Star, Copy, MessageCircle } from 'lucide-react';
 import socket from '../../socket/socket';
 import api from '../../api/axios';
 import { createPayment, verifyPayment } from '../../api/publicApi';
 import VendorPreviewBar from '../../components/layout/VendorPreviewBar';
+import { buildReceiptMessage, buildWhatsAppUrl } from '../../utils/whatsapp';
 
 const STATUS_CONFIG = {
   pending: { label: 'Pending', color: 'text-primary', bg: 'bg-primary-soft', border: 'border-primary/15' },
@@ -15,6 +16,28 @@ const STATUS_CONFIG = {
   completed: { label: 'Completed', color: 'text-success', bg: 'bg-emerald-50', border: 'border-emerald-100' },
   cancelled: { label: 'Cancelled', color: 'text-danger', bg: 'bg-red-50', border: 'border-red-100' },
 };
+
+function StarPicker({ value, onChange }) {
+  return (
+    <div className="flex items-center justify-center gap-2">
+      {[1, 2, 3, 4, 5].map((star) => (
+        <button
+          key={star}
+          type="button"
+          onClick={() => onChange(star)}
+          aria-label={`${star} star${star > 1 ? 's' : ''}`}
+          className="rounded-lg p-1 transition-transform hover:scale-110 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+        >
+          <Star
+            className={`h-9 w-9 ${
+              star <= value ? 'fill-amber-400 text-amber-400' : 'text-gray-300'
+            }`}
+          />
+        </button>
+      ))}
+    </div>
+  );
+}
 
 export default function OrderSuccess() {
   const location = useLocation();
@@ -59,6 +82,19 @@ export default function OrderSuccess() {
 
   const [paying, setPaying] = useState(false);
   const [requestingCash, setRequestingCash] = useState(false);
+
+  // Post-settlement review / private feedback
+  const [rating, setRating] = useState(0);
+  const [reviewCopied, setReviewCopied] = useState(false);
+  const [feedbackComment, setFeedbackComment] = useState('');
+  const [feedbackPhone, setFeedbackPhone] = useState('');
+  const [feedbackSending, setFeedbackSending] = useState(false);
+  const [feedbackSent, setFeedbackSent] = useState(false);
+  const [feedbackError, setFeedbackError] = useState('');
+
+  // Split Bill
+  const [splitOpen, setSplitOpen] = useState(false);
+  const [splitPeople, setSplitPeople] = useState(2);
   const counterRequested = paymentStatus === 'counter_requested';
 
   const loadRazorpayScript = () =>
@@ -137,6 +173,54 @@ export default function OrderSuccess() {
       );
     } finally {
       setRequestingCash(false);
+    }
+  };
+
+  const handleSelectRating = (value) => {
+    setRating(value);
+    setFeedbackError('');
+    setFeedbackSent(false);
+  };
+
+  const handleCopyReview = async () => {
+    const text = reviewSnippet;
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      // Older in-app browsers block the async clipboard API.
+      const area = document.createElement('textarea');
+      area.value = text;
+      document.body.appendChild(area);
+      area.select();
+      document.execCommand('copy');
+      document.body.removeChild(area);
+    }
+    setReviewCopied(true);
+
+    if (restaurant?.googleReviewUrl) {
+      window.open(restaurant.googleReviewUrl, '_blank', 'noopener,noreferrer');
+    }
+  };
+
+  const handleSubmitFeedback = async () => {
+    if (!currentOrderId || feedbackSending) return;
+    setFeedbackSending(true);
+    setFeedbackError('');
+
+    try {
+      await api.post('/api/feedback', {
+        orderId: currentOrderId,
+        rating,
+        comment: feedbackComment.trim(),
+        phone: feedbackPhone.trim(),
+      });
+      setFeedbackSent(true);
+    } catch (err) {
+      setFeedbackError(
+        err.response?.data?.message || 'Could not send your feedback. Please try again.'
+      );
+    } finally {
+      setFeedbackSending(false);
     }
   };
 
@@ -271,6 +355,36 @@ export default function OrderSuccess() {
     Math.round(((order.totalAmount || 0) - (order.amountPaid || 0)) * 100) / 100
   );
 
+  // Review booster (4–5★) / private feedback shield (1–3★)
+  const isSettled = paymentStatus === 'paid' || status === 'completed';
+  const dishNames = [
+    ...new Set((order.items || []).map((item) => item.name).filter(Boolean)),
+  ];
+  const dishLabel =
+    dishNames.length === 0
+      ? 'the food'
+      : dishNames.length === 1
+      ? dishNames[0]
+      : dishNames.length === 2
+      ? `${dishNames[0]} and ${dishNames[1]}`
+      : `${dishNames[0]}, ${dishNames[1]} and more`;
+  const restaurantName = restaurant?.name || 'this restaurant';
+  const reviewSnippet =
+    rating >= 5
+      ? `Amazing ${dishLabel} at ${restaurantName}! Super smooth QR ordering — must visit.`
+      : `Really enjoyed ${dishLabel} at ${restaurantName}. Quick QR ordering and friendly service — worth a visit!`;
+
+  const whatsappHref = buildWhatsAppUrl(
+    order.customerPhone,
+    buildReceiptMessage({
+      restaurantName,
+      order,
+      tableNumber: tableDisplay,
+      googleReviewUrl: restaurant?.googleReviewUrl,
+      customerName: order.customerName,
+    })
+  );
+
   return (
     <>
     <VendorPreviewBar />
@@ -398,6 +512,94 @@ export default function OrderSuccess() {
         </div>
       </motion.div>
 
+      {isSettled && (
+        <motion.div
+          initial={{ opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: 0.4 }}
+          className="w-full max-w-md mb-6 rounded-3xl border border-[#E8ECF4] bg-white p-6 shadow-lg shadow-gray-900/5"
+        >
+          <h2 className="text-center text-lg font-black text-[#111827]">
+            How was your dining experience?
+          </h2>
+          <p className="mt-1 text-center text-xs text-[#6B7280]">Tap a star to rate your visit</p>
+
+          <div className="mt-4">
+            <StarPicker value={rating} onChange={handleSelectRating} />
+          </div>
+
+          {rating >= 4 && (
+            <div className="mt-5 space-y-3">
+              <div className="rounded-xl border border-[#E8ECF4] bg-[#F7F8FA] p-3 text-[13px] leading-relaxed text-[#374151]">
+                “{reviewSnippet}”
+              </div>
+
+              <button
+                type="button"
+                onClick={handleCopyReview}
+                className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#111827] px-4 py-3 text-sm font-bold text-white transition-opacity hover:opacity-90"
+              >
+                <Copy className="h-4 w-4" />
+                {reviewCopied ? 'Copied! Opening Google…' : '📋 Copy Review & Open Google'}
+              </button>
+
+              {!restaurant?.googleReviewUrl && (
+                <p className="text-center text-[11px] text-[#6B7280]">
+                  The Google review link isn&apos;t set up yet — your review text is copied so you can
+                  paste it on Google Maps.
+                </p>
+              )}
+            </div>
+          )}
+
+          {rating > 0 && rating <= 3 && (
+            <div className="mt-5 space-y-3">
+              {feedbackSent ? (
+                <div className="rounded-xl border border-success/25 bg-success-soft p-3 text-center text-sm font-semibold text-success">
+                  Thank you — your feedback went straight to the manager. We&apos;ll make it right.
+                </div>
+              ) : (
+                <>
+                  <p className="text-center text-[12.5px] font-semibold text-[#374151]">
+                    Tell the Manager Directly
+                  </p>
+                  <textarea
+                    value={feedbackComment}
+                    onChange={(e) => setFeedbackComment(e.target.value)}
+                    rows={3}
+                    placeholder="What could we do better?"
+                    className="w-full rounded-xl border border-[#E8ECF4] bg-[#F7F8FA] p-3 text-sm focus:outline-none focus:ring-2 focus:ring-primary/40"
+                  />
+                  <input
+                    type="tel"
+                    inputMode="tel"
+                    value={feedbackPhone}
+                    onChange={(e) => setFeedbackPhone(e.target.value)}
+                    placeholder="Phone (optional) so we can call you back"
+                    className="w-full rounded-xl border border-[#E8ECF4] bg-[#F7F8FA] px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-primary/40"
+                  />
+                  {feedbackError && (
+                    <p className="text-[12px] font-medium text-danger">{feedbackError}</p>
+                  )}
+                  <button
+                    type="button"
+                    onClick={handleSubmitFeedback}
+                    disabled={feedbackSending}
+                    className="flex w-full items-center justify-center gap-2 rounded-xl px-4 py-3 text-sm font-bold text-white disabled:opacity-60"
+                    style={{ backgroundColor: '#5B4CE6' }}
+                  >
+                    {feedbackSending ? 'Sending…' : 'Send Private Feedback'}
+                  </button>
+                  <p className="text-center text-[11px] text-[#6B7280]">
+                    This stays private with the owner — it won&apos;t be posted publicly.
+                  </p>
+                </>
+              )}
+            </div>
+          )}
+        </motion.div>
+      )}
+
       <motion.div
         initial={{ opacity: 0, y: 10 }}
         animate={{ opacity: 1, y: 0 }}
@@ -411,6 +613,18 @@ export default function OrderSuccess() {
         >
           <Plus className="w-4 h-4" /> Order More Items
         </button>
+
+        {whatsappHref && (
+          <a
+            href={whatsappHref}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#25D366] px-4 py-3 text-sm font-bold text-white transition-opacity hover:opacity-90"
+          >
+            <MessageCircle className="w-4 h-4" />
+            📲 Send Bill on WhatsApp
+          </a>
+        )}
 
         {amountDue > 0 && (
           <>
@@ -450,6 +664,67 @@ export default function OrderSuccess() {
                 : `💵 Pay Cash at Counter • ₹${amountDue.toFixed(2)}`}
             </button>
           </>
+        )}
+      </motion.div>
+
+      <motion.div
+        initial={{ opacity: 0, y: 10 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ delay: 0.48 }}
+        className="w-full max-w-md mb-6 rounded-2xl border border-[#E8ECF4] bg-white p-4"
+      >
+        <button
+          type="button"
+          onClick={() => setSplitOpen((open) => !open)}
+          className="flex w-full items-center justify-between gap-2 text-sm font-bold text-[#111827]"
+        >
+          <span>➗ Split Bill</span>
+          <span className="text-xs font-semibold text-primary">
+            {splitOpen ? 'Hide' : 'Open'}
+          </span>
+        </button>
+
+        {splitOpen && (
+          <div className="mt-4 space-y-3">
+            <div className="flex items-center justify-between">
+              <span className="text-sm text-[#374151]">Split between</span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setSplitPeople((n) => Math.max(2, n - 1))}
+                  className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#E8ECF4] bg-white text-lg font-bold text-[#374151]"
+                  aria-label="Fewer people"
+                >
+                  −
+                </button>
+                <span className="w-8 text-center text-sm font-bold text-[#111827]">
+                  {splitPeople}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setSplitPeople((n) => Math.min(20, n + 1))}
+                  className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#E8ECF4] bg-white text-lg font-bold text-[#374151]"
+                  aria-label="More people"
+                >
+                  +
+                </button>
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-[#E8ECF4] bg-[#F7F8FA] p-3 text-center">
+              <p className="text-[11.5px] font-semibold text-[#6B7280]">
+                ₹{Number(order.totalAmount || 0).toFixed(2)} ÷ {splitPeople} people
+              </p>
+              <p className="mt-1 text-2xl font-black text-primary">
+                ₹{(Number(order.totalAmount || 0) / splitPeople).toFixed(2)}
+              </p>
+              <p className="text-[11px] font-medium text-[#6B7280]">per person</p>
+            </div>
+
+            <p className="text-center text-[11px] text-[#6B7280]">
+              Each guest pays their own equal share at the counter.
+            </p>
+          </div>
         )}
       </motion.div>
 

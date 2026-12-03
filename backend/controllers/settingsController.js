@@ -2,6 +2,7 @@ import bcrypt from "bcryptjs";
 import User from "../models/User.js";
 import Vendor from "../models/Vendor.js";
 import Razorpay from "razorpay";
+import { normalizeHappyHour } from "../utils/happyHour.js";
 
 // =============================
 // GET VENDOR SETTINGS
@@ -26,6 +27,9 @@ export const getVendorSettings = async (req, res) => {
         city: vendor.city || "",
         address: vendor.address || "",
         isOpen: vendor.isOpen,
+        googleReviewUrl: vendor.googleReviewUrl || "",
+        wifiPassword: vendor.wifiPassword || "",
+        happyHour: normalizeHappyHour(vendor.happyHour),
         openingTime: vendor.openingTime,
         closingTime: vendor.closingTime,
         gstPercentage: vendor.gstPercentage,
@@ -39,6 +43,7 @@ export const getVendorSettings = async (req, res) => {
         geofenceRadiusMeters: vendor.geofenceRadiusMeters ?? 150,
         enableGeofencing: !!vendor.enableGeofencing,
         subscriptionPlan: vendor.subscriptionPlan,
+        subscription: vendor.subscription || null,
       },
     });
   } catch (error) {
@@ -58,6 +63,7 @@ export const updateVendorSettings = async (req, res) => {
       gstPercentage, serviceChargePercentage, minimumOrderAmount,
       acceptCash, acceptOnline, autoFreeTableOnOnlinePayment,
       latitude, longitude, geofenceRadiusMeters, enableGeofencing,
+      googleReviewUrl, wifiPassword, happyHour,
     } = req.body;
 
     const vendor = await Vendor.findOne({ ownerId: req.user._id });
@@ -70,7 +76,19 @@ export const updateVendorSettings = async (req, res) => {
     if (phone !== undefined) vendor.phone = phone;
     if (city !== undefined) vendor.city = city;
     if (address !== undefined) vendor.address = address;
-    if (isOpen !== undefined) vendor.isOpen = isOpen;
+    // Explicit boolean check: `false` must persist and never be skipped by a
+    // truthiness test.
+    if (typeof isOpen === "boolean") vendor.isOpen = isOpen;
+
+    if (googleReviewUrl !== undefined) {
+      vendor.googleReviewUrl = String(googleReviewUrl || "").trim();
+    }
+    if (wifiPassword !== undefined) {
+      vendor.wifiPassword = String(wifiPassword || "").trim();
+    }
+    if (happyHour !== undefined && happyHour !== null) {
+      vendor.happyHour = normalizeHappyHour(happyHour);
+    }
     if (openingTime !== undefined) vendor.openingTime = openingTime;
     if (closingTime !== undefined) vendor.closingTime = closingTime;
     if (gstPercentage !== undefined) vendor.gstPercentage = Number(gstPercentage);
@@ -123,6 +141,21 @@ export const updateVendorSettings = async (req, res) => {
 
     await vendor.save();
 
+    // Push the new open/closed state to the restaurant's live rooms so the
+    // sidebar badge, dashboards and QR menu switch instantly.
+    if (typeof isOpen === "boolean") {
+      const io = req.app.get("io");
+      if (io) {
+        const payload = {
+          storeId: String(vendor._id),
+          isOpen: vendor.isOpen,
+          restaurantName: vendor.restaurantName,
+        };
+        io.to(`store:${String(vendor._id)}`).emit("store:updated", payload);
+        io.to(`vendor:${String(vendor._id)}`).emit("store:updated", payload);
+      }
+    }
+
     // Update owner name if changed
     if (ownerName !== undefined) {
       const user = await User.findById(req.user._id);
@@ -144,6 +177,9 @@ export const updateVendorSettings = async (req, res) => {
         city: vendor.city,
         address: vendor.address,
         isOpen: vendor.isOpen,
+        googleReviewUrl: vendor.googleReviewUrl || "",
+        wifiPassword: vendor.wifiPassword || "",
+        happyHour: normalizeHappyHour(vendor.happyHour),
         openingTime: vendor.openingTime,
         closingTime: vendor.closingTime,
         gstPercentage: vendor.gstPercentage,
@@ -170,7 +206,7 @@ export const updateVendorSettings = async (req, res) => {
 export const getVendorPublicInfo = async (req, res) => {
   try {
     const vendor = await Vendor.findOne({ ownerId: req.user._id }).select(
-      "restaurantName city isOpen phone"
+      "restaurantName city isOpen phone logo wifiPassword googleReviewUrl"
     );
     if (!vendor) {
       return res.status(404).json({ success: false, message: "Vendor not found" });
@@ -182,6 +218,9 @@ export const getVendorPublicInfo = async (req, res) => {
       restaurantName: vendor.restaurantName,
       city: vendor.city || "",
       isOpen: vendor.isOpen,
+      logo: vendor.logo || "",
+      wifiPassword: vendor.wifiPassword || "",
+      googleReviewUrl: vendor.googleReviewUrl || "",
       ownerName: user?.name || "",
     });
   } catch (error) {

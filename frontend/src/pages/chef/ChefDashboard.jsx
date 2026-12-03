@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Clock, ChefHat, Check, ArrowRight, User, Zap } from 'lucide-react';
-import { getChefOrders, updateOrderStatus } from '../../api/chefApi';
+import { getChefOrders, updateOrderStatus, getChefMenu, updateChefMenuAvailability } from '../../api/chefApi';
 import NewOrderAlert from '../../components/orders/NewOrderAlert';
 import SoundAlertsToggle from '../../components/ui/SoundAlertsToggle';
 
@@ -67,6 +67,9 @@ export default function ChefDashboard() {
   const [toast, setToast] = useState(null);
   const [now, setNow] = useState(Date.now());
   const [busyIds, setBusyIds] = useState({});
+  const [menuItems, setMenuItems] = useState([]);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [menuBusy, setMenuBusy] = useState({});
   const [prioritizeQuick, setPrioritizeQuick] = useState(() => {
     try {
       return localStorage.getItem('df-kds-prioritize-quick') === '1';
@@ -74,6 +77,19 @@ export default function ChefDashboard() {
       return false;
     }
   });
+
+  // Load the dish list for the sold-out toggles
+  useEffect(() => {
+    let cancelled = false;
+    getChefMenu()
+      .then((res) => {
+        if (!cancelled) setMenuItems(res.data?.menuItems || []);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const fetchingRef = React.useRef(false);
   // orderId -> { status, until } — survives renders without triggering them
@@ -318,6 +334,81 @@ export default function ChefDashboard() {
             <button onClick={() => { setIsLoading(true); setError(null); fetchOrders(); }} className="text-xs bg-danger/15 text-danger px-3 py-1.5 rounded-lg hover:bg-danger/20 transition-colors">Retry</button>
           </div>
         )}
+
+        {/* Kitchen menu — 1-tap Sold Out */}
+        <div className="mb-5 rounded-xl border border-border bg-surface">
+          <button
+            type="button"
+            onClick={() => setMenuOpen((open) => !open)}
+            className="flex w-full items-center justify-between gap-3 px-4 py-3"
+          >
+            <span className="flex items-center gap-2 text-sm font-bold text-text-primary">
+              <ChefHat className="h-4 w-4 text-primary" />
+              Kitchen Menu — instant Sold Out
+            </span>
+            <span className="text-xs font-semibold text-text-secondary">
+              {menuItems.filter((item) => item.isAvailable === false).length} sold out ·{' '}
+              {menuOpen ? 'Hide' : 'Show'}
+            </span>
+          </button>
+
+          {menuOpen && (
+            <div className="grid max-h-64 grid-cols-1 gap-2 overflow-y-auto border-t border-border/50 p-3 sm:grid-cols-2 xl:grid-cols-3">
+              {menuItems.length === 0 ? (
+                <p className="col-span-full py-4 text-center text-xs text-text-muted">
+                  No dishes found for this kitchen.
+                </p>
+              ) : (
+                menuItems.map((item) => (
+                  <div
+                    key={item._id}
+                    className={`flex items-center justify-between gap-2 rounded-lg border px-3 py-2 ${
+                      item.isAvailable === false
+                        ? 'border-danger/20 bg-danger-soft/40'
+                        : 'border-border/50 bg-surface-elevated'
+                    }`}
+                  >
+                    <span className="min-w-0 truncate text-xs font-semibold text-text-primary">
+                      {item.name}
+                      <span className="ml-1 font-normal text-text-muted">₹{item.price}</span>
+                    </span>
+                    <button
+                      type="button"
+                      disabled={!!menuBusy[item._id]}
+                      onClick={async () => {
+                        const next = item.isAvailable === false;
+                        setMenuBusy((prev) => ({ ...prev, [item._id]: true }));
+                        try {
+                          await updateChefMenuAvailability(item._id, next);
+                          setMenuItems((prev) =>
+                            prev.map((m) =>
+                              m._id === item._id ? { ...m, isAvailable: next } : m
+                            )
+                          );
+                        } catch (err) {
+                          setToast({
+                            type: 'error',
+                            message: err.response?.data?.message || 'Could not update the dish',
+                          });
+                          setTimeout(() => setToast(null), 4000);
+                        } finally {
+                          setMenuBusy((prev) => ({ ...prev, [item._id]: false }));
+                        }
+                      }}
+                      className={`shrink-0 rounded-full px-2.5 py-1 text-[10.5px] font-bold transition-colors disabled:opacity-60 ${
+                        item.isAvailable === false
+                          ? 'bg-danger text-white'
+                          : 'bg-success-soft text-success hover:bg-[#D9F7EC]'
+                      }`}
+                    >
+                      {item.isAvailable === false ? 'Sold Out' : 'In Stock'}
+                    </button>
+                  </div>
+                ))
+              )}
+            </div>
+          )}
+        </div>
 
         {/* Smart queue controls */}
         <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-surface px-4 py-3">

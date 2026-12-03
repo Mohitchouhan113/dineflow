@@ -17,6 +17,10 @@ import {
   serializeOrder,
 } from "../utils/orderEvents.js";
 import { haversineDistanceMeters, isValidCoordinate } from "../utils/geo.js";
+import { getSubscriptionWindow } from "../utils/subscriptionWindow.js";
+import { normalizePhone, recordCustomerVisit } from "./customerController.js";
+import { getHappyHourInfo, applyHappyHourPrice } from "../utils/happyHour.js";
+import { resetCartForTable } from "./tableCartController.js";
 import {
   AUTO_ACCEPT_MS,
   scheduleAutoAccept,
@@ -242,6 +246,8 @@ export const placeOrder = async (req, res) => {
       items,
       paymentMethod,
       customerNote,
+      customerPhone,
+      customerName,
       deviceId,
       latitude,
       longitude,
@@ -291,6 +297,19 @@ export const placeOrder = async (req, res) => {
         success: false,
         code: "RESTAURANT_CLOSED",
         message: "Restaurant is currently closed. Please try again later.",
+      });
+    }
+
+    // Expired subscriptions pause new QR customer orders until renewal.
+    const subscriptionWindow = getSubscriptionWindow(vendor);
+    const happyHour = getHappyHourInfo(vendor.happyHour);
+    if (subscriptionWindow.expired) {
+      return res.status(403).json({
+        success: false,
+        code: "SUBSCRIPTION_EXPIRED",
+        message:
+          "Online ordering is paused while the restaurant renews its subscription. Please try again later.",
+        expiresAt: subscriptionWindow.expiresAt,
       });
     }
 
@@ -403,7 +422,13 @@ export const placeOrder = async (req, res) => {
         });
       }
 
-      const itemTotal = menuItem.price * numericQuantity;
+      // Charge the price that was live when the order was placed (Happy Hour
+      // included), never a client-supplied amount.
+      const unitPrice = happyHour.active
+        ? applyHappyHourPrice(menuItem.price, happyHour)
+        : menuItem.price;
+
+      const itemTotal = unitPrice * numericQuantity;
 
       subtotal += itemTotal;
 
@@ -411,7 +436,7 @@ export const placeOrder = async (req, res) => {
         menuItemId: menuItem._id,
         name: menuItem.name,
         quantity: numericQuantity,
-        price: menuItem.price,
+        price: unitPrice,
         total: itemTotal,
         prepTimeMinutes:
           Number(menuItem.prepTimeMinutes) || DEFAULT_PREP_MINUTES,
@@ -462,7 +487,27 @@ export const placeOrder = async (req, res) => {
           .join(" • ");
       }
 
+      const roundPhone = normalizePhone(customerPhone);
+      if (roundPhone && !runningOrder.customerPhone) {
+        runningOrder.customerPhone = roundPhone;
+      }
+      if (customerName?.trim() && !runningOrder.customerName) {
+        runningOrder.customerName = customerName.trim().slice(0, 80);
+      }
+
       await runningOrder.save();
+
+      // The shared table cart is now part of the bill.
+      await resetCartForTable(req.app.get("io"), vendorId, tableId);
+
+      if (roundPhone) {
+        await recordCustomerVisit({
+          vendorId,
+          phone: roundPhone,
+          name: customerName,
+          amount: round2(subtotal + tax),
+        });
+      }
 
       const occupiedTable = await markTableOccupied(table._id, runningOrder._id);
 
@@ -540,6 +585,8 @@ export const placeOrder = async (req, res) => {
       // Online orders become "paid" only after the gateway verifies the payment.
       paymentStatus: "pending",
       customerNote: customerNote?.trim() || "",
+      customerPhone: normalizePhone(customerPhone),
+      customerName: customerName?.trim()?.slice(0, 80) || "",
       deviceId: normalizedDeviceId,
       autoAcceptAt,
       estimatedPrepMinutes: estimatePrepMinutes(finalItems),
@@ -547,6 +594,19 @@ export const placeOrder = async (req, res) => {
 
     // Any QR order (online or pay-at-counter) occupies the table immediately.
     const occupiedTable = await markTableOccupied(table._id, order._id);
+
+    // Guests' shared cart is consumed by this order.
+    await resetCartForTable(req.app.get("io"), vendorId, tableId);
+
+    // Customer CRM: one visit per phone, per restaurant.
+    if (order.customerPhone) {
+      await recordCustomerVisit({
+        vendorId,
+        phone: order.customerPhone,
+        name: order.customerName,
+        amount: order.totalAmount,
+      });
+    }
 
     res.status(201).json({
       success: true,

@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useEffect, useState, useCallback, useRef } from "react";
 import socket from "../socket/socket";
+import { readAuth } from "../utils/authStorage";
 
 const SocketContext = createContext(null);
 
@@ -12,20 +13,13 @@ export function SocketProvider({ children }) {
   const [isConnected, setIsConnected] = useState(false);
   const joinedVendorRef = useRef(null);
 
-  // Get user info from localStorage
-  const getUserInfo = useCallback(() => {
-    try {
-      const raw = localStorage.getItem("user");
-      return raw ? JSON.parse(raw) : null;
-    } catch {
-      return null;
-    }
-  }, []);
+  // Get user info from this tab's role-scoped session
+  const getUserInfo = useCallback(() => readAuth().user, []);
 
   // Connect socket when authenticated
   useEffect(() => {
     const user = getUserInfo();
-    const token = localStorage.getItem("token");
+    const token = readAuth().token;
 
     if (user && token && !socket.connected) {
       socket.connect();
@@ -170,6 +164,43 @@ export function SocketProvider({ children }) {
       window.dispatchEvent(new CustomEvent("socket:subscription-payment-updated", { detail: data }));
     };
 
+    const handleStoreUpdated = (data) => {
+      // Open / closed toggled — refresh the sidebar badge and the QR menu.
+      window.dispatchEvent(new CustomEvent("socket:store-updated", { detail: data }));
+      window.dispatchEvent(new Event("vendor-settings-updated"));
+    };
+
+    const handleBroadcast = (data) => {
+      if (!data) return;
+      addNotification({
+        id: `broadcast-${data._id || Date.now()}`,
+        type: "broadcast",
+        title: data.title || "Announcement",
+        message: data.message || "",
+        createdAt: data.createdAt || new Date().toISOString(),
+        read: false,
+      });
+      window.dispatchEvent(new CustomEvent("socket:broadcast", { detail: data }));
+    };
+
+    const handleSubscriptionUpdated = (data) => {
+      window.dispatchEvent(new CustomEvent("socket:subscription-updated", { detail: data }));
+    };
+
+    const handlePrivateFeedback = (data) => {
+      if (!data) return;
+      addNotification({
+        id: `feedback-${data.feedbackId || Date.now()}`,
+        type: "feedback",
+        title: `Private feedback · ${data.rating}★`,
+        message: data.comment || "A guest rated their visit low and wants to hear from you.",
+        feedbackId: data.feedbackId,
+        createdAt: data.createdAt || new Date().toISOString(),
+        read: false,
+      });
+      window.dispatchEvent(new CustomEvent("socket:feedback", { detail: data }));
+    };
+
     // Canonical store/order events (server also emits legacy aliases for
     // older pages, but we listen to one name each to avoid double refreshes).
     socket.on("order:created", handleNewOrder);
@@ -178,6 +209,10 @@ export function SocketProvider({ children }) {
     socket.on("table:updated", handleTableUpdated);
     socket.on("payment-status-updated", handlePaymentStatusUpdated);
     socket.on("subscription-payment-updated", handleSubscriptionPaymentUpdated);
+    socket.on("store:updated", handleStoreUpdated);
+    socket.on("broadcast:received", handleBroadcast);
+    socket.on("subscription:updated", handleSubscriptionUpdated);
+    socket.on("feedback:received", handlePrivateFeedback);
 
     return () => {
       socket.off("order:created", handleNewOrder);
@@ -186,6 +221,10 @@ export function SocketProvider({ children }) {
       socket.off("table:updated", handleTableUpdated);
       socket.off("payment-status-updated", handlePaymentStatusUpdated);
       socket.off("subscription-payment-updated", handleSubscriptionPaymentUpdated);
+      socket.off("store:updated", handleStoreUpdated);
+      socket.off("broadcast:received", handleBroadcast);
+      socket.off("subscription:updated", handleSubscriptionUpdated);
+      socket.off("feedback:received", handlePrivateFeedback);
     };
   }, [getUserInfo]);
 

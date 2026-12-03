@@ -7,6 +7,7 @@ import SoundAlertsToggle from '../ui/SoundAlertsToggle';
 import { Modal } from '../ui/Modal';
 import socket from '../../socket/socket';
 import { cn } from '../../utils/cn';
+import { clearAuth, readAuth } from '../../utils/authStorage';
 
 const ROLE_LABELS = {
   vendorAdmin: 'Vendor Admin',
@@ -15,12 +16,7 @@ const ROLE_LABELS = {
 };
 
 function getUser() {
-  try {
-    const raw = localStorage.getItem('user');
-    return raw ? JSON.parse(raw) : null;
-  } catch {
-    return null;
-  }
+  return readAuth().user;
 }
 
 function getInitials(name) {
@@ -107,8 +103,7 @@ export default function Topbar({ setIsSidebarOpen, onToggleCollapse, collapsed }
 
   const handleLogout = () => {
     setDropdownOpen(false);
-    localStorage.removeItem('token');
-    localStorage.removeItem('user');
+    clearAuth();
     socket.disconnect();
     navigate('/login');
   };
@@ -206,7 +201,7 @@ export default function Topbar({ setIsSidebarOpen, onToggleCollapse, collapsed }
               </div>
               <div className="hidden flex-col items-start leading-tight sm:flex">
                 <span className="text-[13px] font-semibold text-text-primary">{displayName}</span>
-                <span className="text-[11px] font-medium text-text-secondary">{displayRole}</span>
+                <span className="text-[10.5px] font-bold uppercase tracking-wider text-text-secondary">{displayRole}</span>
               </div>
               <ChevronDown className={cn("hidden h-3.5 w-3.5 text-text-muted transition-transform sm:block", dropdownOpen && "rotate-180")} />
             </button>

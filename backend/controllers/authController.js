@@ -205,6 +205,13 @@ export const register = async (req, res) => {
         subscriptionStartDate: now,
         subscriptionEndDate: trialEnd,
         nextDueDate: trialEnd,
+        subscription: {
+          planName: "Free Trial",
+          status: "trial",
+          startDate: now,
+          expiresAt: trialEnd,
+          maxTables: 5,
+        },
       });
     } catch (vendorError) {
       logRegisterFailure("vendor insert", vendorError, {

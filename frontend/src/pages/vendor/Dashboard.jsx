@@ -20,6 +20,7 @@ import { LiveOrders } from "../../components/dashboard/LiveOrders";
 import { PopularItems } from "../../components/dashboard/PopularItems";
 import { RestaurantStatus } from "../../components/dashboard/RestaurantStatus";
 import api from "../../api/axios";
+import { readAuth } from "../../utils/authStorage";
 
 function capitalize(str) {
   if (!str) return 'Pending';
@@ -140,7 +141,7 @@ export default function Dashboard() {
         const res = await api.get('/api/vendor/info');
         setRestaurantName(res.data.restaurantName || 'Restaurant');
       } catch {
-        const user = JSON.parse(localStorage.getItem('user') || '{}');
+        const user = readAuth('vendor').user || {};
         setRestaurantName(user.vendorRestaurantName || 'Restaurant');
       }
     };

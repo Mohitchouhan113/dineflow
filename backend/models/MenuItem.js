@@ -61,6 +61,19 @@ const menuItemSchema = new mongoose.Schema(
       default: true,
     },
 
+    // Smart upsell: shown in the "Complete Your Meal" strip
+    isRecommendedAddon: {
+      type: Boolean,
+      default: false,
+    },
+
+    // Optional pairing hint, e.g. "Beverages" / "Desserts"
+    pairedCategory: {
+      type: String,
+      default: "",
+      trim: true,
+    },
+
     isActive: {
       type: Boolean,
       default: true,

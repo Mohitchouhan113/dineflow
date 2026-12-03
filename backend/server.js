@@ -9,6 +9,9 @@ import adminRoutes from "./routes/adminRoutes.js";
 import vendorRoutes from "./routes/vendorRoutes.js";
 import publicRoutes from "./routes/publicRoutes.js";
 import storeRoutes from "./routes/storeRoutes.js";
+import planRoutes from "./routes/planRoutes.js";
+import feedbackRoutes from "./routes/feedbackRoutes.js";
+import cartRoutes from "./routes/cartRoutes.js";
 import chefRoutes from "./routes/chefRoutes.js";
 import { startSubscriptionChecker } from "./middleware/subscriptionInfo.js";
 import Vendor from "./models/Vendor.js";
@@ -49,6 +52,12 @@ app.use("/api/vendor", vendorRoutes);
 app.use("/api/public", publicRoutes);
 // Store-scoped alias (e.g. PUT /api/store/settings for the GPS geofence)
 app.use("/api/store", storeRoutes);
+// Public plan catalogue (active plans + valid promo offers)
+app.use("/api/plans", planRoutes);
+// Guest private feedback (POST /api/feedback)
+app.use("/api/feedback", feedbackRoutes);
+// Live shared table cart (mounted under /api/public)
+app.use("/api/public", cartRoutes);
 app.use("/api/chef", chefRoutes);
 
 // =============================================
@@ -116,6 +125,14 @@ io.on("connection", (socket) => {
   socket.on("join-store-room", joinRoom("Client", "store"));
   socket.on("join-chef-room", joinRoom("Chef", "store"));
   socket.on("join-vendor-room", joinRoom("Client", "vendor"));
+
+  // Multiplayer shared cart for one QR table
+  socket.on("join-table-cart", ({ vendorId, tableId } = {}) => {
+    if (!vendorId || !tableId) return;
+    const roomId = `tablecart:${String(vendorId)}:${String(tableId)}`;
+    socket.join(roomId);
+    console.log(`[Socket] ${socket.id} joined ${roomId}`);
+  });
 
   // Join order-specific room (for customer OrderSuccess page)
   socket.on("join-order-room", (orderId) => {

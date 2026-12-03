@@ -14,6 +14,7 @@ import {
   CheckCircle2,
   Loader2,
   ReceiptText,
+  Printer,
 } from "lucide-react";
 
 import { Button } from "../../components/ui/Button";
@@ -58,11 +59,20 @@ export default function Tables() {
 
   const [tables, setTables] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [vendorInfo, setVendorInfo] = useState({ restaurantName: "", logo: "", wifiPassword: "" });
 
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingTable, setEditingTable] = useState(null);
 
   const [qrModalTable, setQrModalTable] = useState(null);
+
+  // Restaurant branding + Wi-Fi for the printable standees
+  useEffect(() => {
+    api
+      .get("/api/vendor/info")
+      .then((res) => setVendorInfo((prev) => ({ ...prev, ...res.data })))
+      .catch(() => {});
+  }, []);
 
   const [formData, setFormData] = useState({
     tableNumber: "",
@@ -505,102 +515,119 @@ export default function Tables() {
   };
 
   // =========================================
-  // PRINT QR
+  // PRINT-READY A6 TABLE TENT / STANDEE
   // =========================================
-  const handlePrintQR = (table) => {
-    if (!table) return;
+  const tableLabel = (table) => {
+    const raw = String(table?.tableNumber || "").trim();
+    if (!raw) return "T—";
+    return /^t/i.test(raw) ? raw.toUpperCase() : `T${raw}`;
+  };
 
-    const windowPrint = window.open(
-      "",
-      "",
-      "width=800,height=700"
-    );
+  const standeeHtml = (table) => {
+    const name = vendorInfo.restaurantName || "DineFlow";
+    const wifi = vendorInfo.wifiPassword;
 
-    if (!windowPrint) {
-      showToast(
-        "Popup blocked. Please allow popups.",
-        "error"
-      );
-      return;
-    }
+    return `
+      <div class="tent">
+        <div class="head">
+          ${vendorInfo.logo ? `<img class="logo" src="${vendorInfo.logo}" alt="" />` : ""}
+          <h1 class="brand">${name}</h1>
+          <p class="tagline">Scan to View Menu</p>
+        </div>
 
-    windowPrint.document.write(`
-      <html>
-        <head>
-          <title>DineFlow - Table ${table.tableNumber}</title>
-
-          <style>
-            * { box-sizing: border-box; }
-
-            body {
-              display: flex;
-              justify-content: center;
-              align-items: center;
-              min-height: 100vh;
-              margin: 0;
-              padding: 30px;
-              font-family: Arial, sans-serif;
-              background: #ffffff;
-            }
-
-            .card {
-              width: 360px;
-              text-align: center;
-              border: 4px solid #111;
-              padding: 32px;
-              border-radius: 20px;
-            }
-
-            .brand { font-size: 28px; font-weight: 800; margin: 0; }
-
-            .subtitle {
-              margin: 8px 0 24px;
-              color: #666;
-              font-size: 13px;
-              text-transform: uppercase;
-              letter-spacing: 2px;
-            }
-
-            .qr {
-              width: 250px;
-              height: 250px;
-              object-fit: contain;
-              margin: 15px auto 25px;
-            }
-
-            .table { font-size: 38px; font-weight: 900; }
-
-            .scan { margin-top: 10px; color: #666; font-size: 14px; }
-          </style>
-        </head>
-
-        <body>
-          <div class="card">
-            <h2 class="brand">DineFlow</h2>
-
-            <p class="subtitle">Scan to Order</p>
-
+        <div class="mid">
+          <div class="qr-wrap">
             ${
               table.qrCode
                 ? `<img class="qr" src="${table.qrCode}" alt="QR Code" />`
-                : `<div class="qr" style="border: 3px solid #111; display:flex; align-items:center; justify-content:center;">No QR</div>`
+                : `<div class="qr noqr">No QR</div>`
             }
-
-            <div class="table">Table ${table.tableNumber}</div>
-
-            <div class="scan">Scan the QR code to view the menu</div>
           </div>
+          <p class="table-label">Table</p>
+          <p class="table">${tableLabel(table)}</p>
+        </div>
 
-          <script>
-            window.onload = function () {
-              setTimeout(function () { window.print(); }, 400);
-            };
-          </script>
-        </body>
-      </html>
-    `);
+        <div class="foot">
+          <p class="scan">Scan to View Menu • Order • Pay</p>
+          <p class="sub">No App Needed</p>
+          ${wifi ? `<p class="wifi">Wi-Fi Password: <strong>${wifi}</strong></p>` : ""}
+        </div>
+      </div>
+    `;
+  };
 
-    windowPrint.document.close();
+  const standeeDocument = (body, title) => `
+    <!doctype html>
+    <html>
+      <head>
+        <title>${title}</title>
+        <style>
+          @page { size: A6 portrait; margin: 0; }
+          * { box-sizing: border-box; }
+          html, body { margin: 0; padding: 0; background: #fff; }
+          body { font-family: 'Segoe UI', Arial, sans-serif; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+          .tent {
+            width: 105mm;
+            height: 148mm;
+            padding: 7mm 6mm;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: space-between;
+            text-align: center;
+            page-break-after: always;
+            break-after: page;
+          }
+          .tent:last-child { page-break-after: auto; break-after: auto; }
+          .logo { width: 15mm; height: 15mm; border-radius: 50%; object-fit: cover; border: 1px solid #E8ECF4; margin-bottom: 2.5mm; }
+          .brand { font-size: 19px; font-weight: 800; margin: 0; color: #111827; letter-spacing: -0.3px; }
+          .tagline { font-size: 8.5px; letter-spacing: 2.5px; text-transform: uppercase; color: #6B7280; margin: 1.5mm 0 0; }
+          .mid { display: flex; flex-direction: column; align-items: center; }
+          .qr-wrap { border: 2.5px solid #111827; border-radius: 5mm; padding: 3.5mm; }
+          .qr { width: 54mm; height: 54mm; object-fit: contain; display: block; }
+          .noqr { display: flex; align-items: center; justify-content: center; font-size: 10px; color: #9CA3AF; }
+          .table-label { font-size: 8px; letter-spacing: 3px; text-transform: uppercase; color: #6B7280; margin: 4mm 0 0; }
+          .table { font-size: 34px; font-weight: 900; color: #111827; margin: 0.5mm 0 0; line-height: 1; }
+          .foot { width: 100%; }
+          .scan { font-size: 10.5px; font-weight: 800; color: #5B4CE6; margin: 0; }
+          .sub { font-size: 9px; font-weight: 600; color: #6B7280; margin: 1mm 0 0; }
+          .wifi { font-size: 9px; color: #374151; border-top: 1px solid #E8ECF4; margin: 3mm 0 0; padding-top: 2.5mm; }
+        </style>
+      </head>
+      <body>${body}</body>
+    </html>
+  `;
+
+  const openPrintWindow = (html) => {
+    const printWindow = window.open("", "", "width=760,height=900");
+    if (!printWindow) {
+      showToast("Popup blocked. Please allow popups.", "error");
+      return;
+    }
+    printWindow.document.write(html);
+    printWindow.document.close();
+    printWindow.onload = () => setTimeout(() => printWindow.print(), 400);
+  };
+
+  const handlePrintQR = (table) => {
+    if (!table) return;
+    openPrintWindow(
+      standeeDocument(standeeHtml(table), `${vendorInfo.restaurantName || "DineFlow"} - ${tableLabel(table)}`)
+    );
+  };
+
+  const handlePrintAllStandees = () => {
+    const activeTables = tables.filter((t) => t.isActive !== false);
+    if (activeTables.length === 0) {
+      showToast("Add at least one table first", "error");
+      return;
+    }
+    openPrintWindow(
+      standeeDocument(
+        activeTables.map((table) => standeeHtml(table)).join(""),
+        `${vendorInfo.restaurantName || "DineFlow"} - All Table Standees`
+      )
+    );
   };
 
   // =========================================
@@ -608,6 +635,22 @@ export default function Tables() {
   // =========================================
   const renderActions = (table, dark = false) => (
     <div className="absolute right-3 top-3 z-10 flex gap-1 opacity-0 transition-opacity group-hover:opacity-100">
+      <button
+        type="button"
+        title="Print standee"
+        onClick={(e) => {
+          e.stopPropagation();
+          handlePrintQR(table);
+        }}
+        className={`rounded-md p-1.5 transition-colors ${
+          dark
+            ? "bg-white/70 text-emerald-900 hover:bg-white"
+            : "bg-surface-muted text-text-secondary hover:text-primary"
+        }`}
+      >
+        <Printer className="h-3.5 w-3.5" />
+      </button>
+
       <button
         type="button"
         title="Edit table"
@@ -672,15 +715,25 @@ export default function Tables() {
         </div>
 
         <div className="flex flex-col items-end gap-1">
-          <Button
-            onClick={() => { if (!isAtLimit('tables') && !isRestricted) openModal(); }}
-            variant="primary"
-            className="gap-2"
-            disabled={isAtLimit('tables') || isRestricted}
-          >
-            <Plus className="w-4 h-4" />
-            Add Table
-          </Button>
+          <div className="flex items-center gap-2">
+            <Button
+              onClick={handlePrintAllStandees}
+              variant="secondary"
+              className="gap-2"
+            >
+              <Printer className="w-4 h-4" />
+              Download All Standees
+            </Button>
+            <Button
+              onClick={() => { if (!isAtLimit('tables') && !isRestricted) openModal(); }}
+              variant="primary"
+              className="gap-2"
+              disabled={isAtLimit('tables') || isRestricted}
+            >
+              <Plus className="w-4 h-4" />
+              Add Table
+            </Button>
+          </div>
           {isAtLimit('tables') && <span className="text-[10px] text-danger font-medium">Table limit reached ({getUsage('tables').current}/{getUsage('tables').limit})</span>}
         </div>
       </div>
@@ -861,6 +914,16 @@ export default function Tables() {
                       >
                         <Copy className="h-3.5 w-3.5" />
                         Copy Link
+                      </Button>
+
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        className="h-9 gap-1.5 text-xs"
+                        onClick={() => handlePrintQR(table)}
+                      >
+                        <Printer className="h-3.5 w-3.5" />
+                        Print Standee
                       </Button>
 
                       <Button

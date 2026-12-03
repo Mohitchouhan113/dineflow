@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from "react";
-import { Bell, CheckCheck, X, ShoppingBag, CreditCard, ArrowUpRight } from "lucide-react";
+import { Bell, CheckCheck, X, ShoppingBag, CreditCard, ArrowUpRight, Megaphone, MessageSquareWarning } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useSocket } from "../../context/SocketContext";
 import { cn } from "../../utils/cn";
@@ -23,6 +23,10 @@ function getNotifIcon(type) {
       return <ShoppingBag className="h-4 w-4" />;
     case "payment-status-updated":
       return <CreditCard className="h-4 w-4" />;
+    case "broadcast":
+      return <Megaphone className="h-4 w-4" />;
+    case "feedback":
+      return <MessageSquareWarning className="h-4 w-4" />;
     default:
       return <ArrowUpRight className="h-4 w-4" />;
   }
@@ -36,6 +40,10 @@ function getNotifTone(type) {
       return "bg-info-soft text-info";
     case "payment-status-updated":
       return "bg-success-soft text-success";
+    case "broadcast":
+      return "bg-primary-soft text-primary";
+    case "feedback":
+      return "bg-danger-soft text-danger";
     default:
       return "bg-surface-subtle text-text-secondary";
   }
@@ -128,7 +136,7 @@ export default function NotificationBell() {
                         <span className="text-xs font-semibold text-text-primary">{notif.title}</span>
                         {!notif.read && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-primary" />}
                       </div>
-                      <p className="mt-0.5 truncate text-[11.5px] text-text-secondary">{notif.message}</p>
+                      <p className="mt-0.5 line-clamp-2 text-[11.5px] text-text-secondary">{notif.message}</p>
                       <span className="mt-1 block text-[10.5px] text-text-muted">{formatNotifTime(notif.createdAt)}</span>
                     </div>
 

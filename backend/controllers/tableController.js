@@ -44,7 +44,7 @@ export const createTable = async (req, res) => {
     const qrUrl = `${frontendUrl}/menu/${req.user.vendorId}/${table._id}`;
 
     // QR image as base64 data URL
-    const qrCode = await QRCode.toDataURL(qrUrl);
+    const qrCode = await QRCode.toDataURL(qrUrl, { width: 900, margin: 1, errorCorrectionLevel: 'H' });
 
     table.qrUrl = qrUrl;
     table.qrCode = qrCode;
@@ -350,7 +350,7 @@ export const regenerateQR = async (req, res) => {
 
     const frontendUrl = process.env.CLIENT_URL || process.env.FRONTEND_URL || 'https://dineflow-rho-fawn.vercel.app';
     const qrUrl = `${frontendUrl}/menu/${req.user.vendorId}/${table._id}`;
-    const qrCode = await QRCode.toDataURL(qrUrl);
+    const qrCode = await QRCode.toDataURL(qrUrl, { width: 900, margin: 1, errorCorrectionLevel: 'H' });
 
     table.qrUrl = qrUrl;
     table.qrCode = qrCode;
@@ -372,7 +372,7 @@ export const regenerateAllQR = async (req, res) => {
     let updated = 0;
     for (const table of tables) {
       const qrUrl = `${frontendUrl}/menu/${req.user.vendorId}/${table._id}`;
-      const qrCode = await QRCode.toDataURL(qrUrl);
+      const qrCode = await QRCode.toDataURL(qrUrl, { width: 900, margin: 1, errorCorrectionLevel: 'H' });
       table.qrUrl = qrUrl;
       table.qrCode = qrCode;
       await table.save();

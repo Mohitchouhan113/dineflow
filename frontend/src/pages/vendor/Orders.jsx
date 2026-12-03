@@ -2,8 +2,9 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Card, CardContent } from '../../components/ui/Card';
 import { StatusBadge } from '../../components/ui/StatusBadge';
-import { ShoppingBag, RefreshCw, Clock, CreditCard, Banknote, Filter, ChevronDown, ChevronUp, StickyNote, Check } from 'lucide-react';
+import { ShoppingBag, RefreshCw, Clock, CreditCard, Banknote, Filter, ChevronDown, ChevronUp, StickyNote, Check, MessageCircle } from 'lucide-react';
 import api from '../../api/axios';
+import { buildReceiptMessage, buildWhatsAppUrl } from '../../utils/whatsapp';
 
 const STATUS_TABS = [
   { key: 'all', label: 'All' },
@@ -68,7 +69,7 @@ function PaymentStatusBadge({ status }) {
   );
 }
 
-function OrderCard({ order, onPaymentUpdate, onStatusUpdate }) {
+function OrderCard({ order, onPaymentUpdate, onStatusUpdate, vendorInfo }) {
   const [expanded, setExpanded] = useState(false);
   const [markingPaid, setMarkingPaid] = useState(false);
   const [rejecting, setRejecting] = useState(false);
@@ -76,6 +77,18 @@ function OrderCard({ order, onPaymentUpdate, onStatusUpdate }) {
   const isPendingCounter =
     order.orderStatus === 'pending' &&
     ['cash', 'counter'].includes(order.paymentMethod);
+
+  // 1-click digital bill to the guest's WhatsApp (if captured at checkout)
+  const whatsappHref = buildWhatsAppUrl(
+    order.customerPhone,
+    buildReceiptMessage({
+      restaurantName: vendorInfo?.restaurantName || 'DineFlow Restaurant',
+      order,
+      tableNumber,
+      googleReviewUrl: vendorInfo?.googleReviewUrl,
+      customerName: order.customerName,
+    })
+  );
 
   const handleRejectFakeOrder = async () => {
     if (!window.confirm('Reject this order as fake and free the table?')) return;
@@ -205,6 +218,25 @@ function OrderCard({ order, onPaymentUpdate, onStatusUpdate }) {
               </div>
             )}
 
+            {/* Digital bill via WhatsApp */}
+            <div className="mt-3 pt-3 border-t border-border/50">
+              {whatsappHref ? (
+                <a
+                  href={whatsappHref}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-sm font-bold bg-[#25D366] text-white hover:opacity-90 transition-opacity"
+                >
+                  <MessageCircle className="w-4 h-4" />
+                  📲 Send Bill on WhatsApp
+                </a>
+              ) : (
+                <p className="text-center text-[11px] text-text-muted">
+                  No WhatsApp number captured for this order.
+                </p>
+              )}
+            </div>
+
             {/* Reject a prank counter order — frees the table immediately */}
             {isPendingCounter && (
               <div className="mt-3 pt-3 border-t border-border/50 space-y-2">
@@ -264,6 +296,7 @@ export default function Orders() {
   const [paymentFilter, setPaymentFilter] = useState('all');
   const [autoRefresh, setAutoRefresh] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [vendorInfo, setVendorInfo] = useState(null);
 
   const fetchOrders = useCallback(async (isManualRefresh = false) => {
     try {
@@ -290,6 +323,14 @@ export default function Orders() {
   useEffect(() => {
     fetchOrders();
   }, [fetchOrders]);
+
+  // Restaurant name + review link for the WhatsApp bill text
+  useEffect(() => {
+    api
+      .get('/api/vendor/info')
+      .then((res) => setVendorInfo(res.data))
+      .catch(() => {});
+  }, []);
 
   // 4s polling fallback (keeps orders live even without a socket)
   useEffect(() => {
@@ -462,6 +503,7 @@ export default function Orders() {
               <OrderCard
                 key={order._id}
                 order={order}
+                vendorInfo={vendorInfo}
                 onPaymentUpdate={(orderId, newStatus) => {
                   setOrders((prev) =>
                     prev.map((o) =>

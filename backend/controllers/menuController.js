@@ -29,6 +29,8 @@ export const createMenuItem = async (req, res) => {
       price,
       foodType,
       prepTimeMinutes,
+      isRecommendedAddon,
+      pairedCategory,
     } = req.body;
 
     if (
@@ -121,6 +123,11 @@ if (req.file) {
       imagePublicId,
       foodType,
       prepTimeMinutes: normalizePrepTime(prepTimeMinutes),
+      isRecommendedAddon:
+        isRecommendedAddon === true ||
+        isRecommendedAddon === "true" ||
+        isRecommendedAddon === "1",
+      pairedCategory: pairedCategory?.trim() || "",
     });
 
     res.status(201).json({
@@ -224,6 +231,8 @@ export const updateMenuItem = async (req, res) => {
       price,
       foodType,
       prepTimeMinutes,
+      isRecommendedAddon,
+      pairedCategory,
     } = req.body;
 
     const menuItem = await MenuItem.findOne({
@@ -291,6 +300,17 @@ export const updateMenuItem = async (req, res) => {
 
     if (prepTimeMinutes !== undefined && prepTimeMinutes !== "") {
       menuItem.prepTimeMinutes = normalizePrepTime(prepTimeMinutes);
+    }
+
+    if (isRecommendedAddon !== undefined) {
+      menuItem.isRecommendedAddon =
+        isRecommendedAddon === true ||
+        isRecommendedAddon === "true" ||
+        isRecommendedAddon === "1";
+    }
+
+    if (pairedCategory !== undefined) {
+      menuItem.pairedCategory = String(pairedCategory || "").trim();
     }
 
     if (foodType !== undefined) {
@@ -390,6 +410,23 @@ export const updateMenuItemAvailability = async (req, res) => {
 
     await menuItem.save();
 
+    // Live "Sold Out" — customers and other vendor/chef tabs react instantly.
+    try {
+      const io = req.app.get("io");
+      if (io) {
+        const payload = {
+          menuItemId: String(menuItem._id),
+          vendorId: String(menuItem.vendorId),
+          isAvailable,
+          name: menuItem.name,
+        };
+        io.to(`store:${String(menuItem.vendorId)}`).emit("menu:updated", payload);
+        io.to(`vendor:${String(menuItem.vendorId)}`).emit("menu:updated", payload);
+      }
+    } catch (socketError) {
+      console.error("Menu availability socket error:", socketError);
+    }
+
     res.status(200).json({
       success: true,
       message: isAvailable
@@ -404,5 +441,77 @@ export const updateMenuItemAvailability = async (req, res) => {
       success: false,
       message: "Server error",
     });
+  }
+};
+
+// ==============================
+// CHEF KDS — LIVE MENU + 1-TAP SOLD OUT
+// ==============================
+const emitMenuAvailability = (io, menuItem) => {
+  if (!io) return;
+  const payload = {
+    menuItemId: String(menuItem._id),
+    vendorId: String(menuItem.vendorId),
+    isAvailable: menuItem.isAvailable,
+    name: menuItem.name,
+  };
+  io.to(`store:${String(menuItem.vendorId)}`).emit("menu:updated", payload);
+  io.to(`vendor:${String(menuItem.vendorId)}`).emit("menu:updated", payload);
+};
+
+export const getChefMenu = async (req, res) => {
+  try {
+    if (!req.user.vendorId) {
+      return res.status(403).json({ success: false, message: "No store linked to this chef" });
+    }
+
+    const menuItems = await MenuItem.find({
+      vendorId: req.user.vendorId,
+      isActive: true,
+    })
+      .populate("categoryId", "name")
+      .sort({ name: 1 });
+
+    res.status(200).json({ success: true, count: menuItems.length, menuItems });
+  } catch (error) {
+    console.error("Chef Menu Error:", error);
+    res.status(500).json({ success: false, message: "Server error" });
+  }
+};
+
+export const updateChefMenuAvailability = async (req, res) => {
+  try {
+    const { isAvailable } = req.body;
+
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(400).json({ success: false, message: "Invalid menu item ID" });
+    }
+
+    if (typeof isAvailable !== "boolean") {
+      return res.status(400).json({ success: false, message: "isAvailable must be true or false" });
+    }
+
+    const menuItem = await MenuItem.findOne({
+      _id: req.params.id,
+      vendorId: req.user.vendorId,
+    });
+
+    if (!menuItem) {
+      return res.status(404).json({ success: false, message: "Menu item not found" });
+    }
+
+    menuItem.isAvailable = isAvailable;
+    await menuItem.save();
+
+    emitMenuAvailability(req.app.get("io"), menuItem);
+
+    res.status(200).json({
+      success: true,
+      message: isAvailable ? "Marked in stock" : "Marked sold out for today",
+      menuItem,
+    });
+  } catch (error) {
+    console.error("Chef Availability Error:", error);
+    res.status(500).json({ success: false, message: "Server error" });
   }
 };

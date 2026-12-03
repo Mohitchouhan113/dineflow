@@ -263,6 +263,8 @@ export default function Menu() {
     categoryId: "",
     foodType: "veg",
     prepTimeMinutes: "10",
+    isRecommendedAddon: false,
+    pairedCategory: "",
   });
 
   // ========================================
@@ -371,6 +373,8 @@ export default function Menu() {
         categoryId: categoryId || "",
         foodType: item.foodType || "veg",
         prepTimeMinutes: String(item.prepTimeMinutes ?? 10),
+        isRecommendedAddon: !!item.isRecommendedAddon,
+        pairedCategory: item.pairedCategory || "",
       });
 
       setImagePreview(item.image || "");
@@ -385,6 +389,8 @@ export default function Menu() {
           categories[0]?._id || "",
         foodType: "veg",
         prepTimeMinutes: "10",
+        isRecommendedAddon: false,
+        pairedCategory: "",
       });
 
       setImagePreview("");
@@ -499,6 +505,16 @@ export default function Menu() {
       data.append(
         "prepTimeMinutes",
         String(formData.prepTimeMinutes || 10)
+      );
+
+      data.append(
+        "isRecommendedAddon",
+        formData.isRecommendedAddon ? "true" : "false"
+      );
+
+      data.append(
+        "pairedCategory",
+        formData.pairedCategory || ""
       );
 
       // Actual file (already resized to 800px in the browser)
@@ -1018,6 +1034,7 @@ export default function Menu() {
 
                         <button
                           type="button"
+                          title="1-tap toggle: Sold Out keeps it off the QR menu today"
                           onClick={() =>
                             toggleAvailability(
                               item._id,
@@ -1027,13 +1044,13 @@ export default function Menu() {
                           className={`pill shrink-0 transition-colors ${
                             item.isAvailable !== false
                               ? "bg-success-soft text-success hover:bg-[#D9F7EC]"
-                              : "bg-surface-subtle text-text-secondary hover:text-text-primary"
+                              : "bg-danger-soft text-danger ring-1 ring-danger/20 hover:bg-danger/10"
                           }`}
                         >
                           {item.isAvailable !==
                           false
-                            ? "Available"
-                            : "Unavailable"}
+                            ? "In Stock"
+                            : "Sold Out"}
                         </button>
                       </div>
                     </div>
@@ -1339,6 +1356,39 @@ export default function Menu() {
 
             <p className="text-[11px] text-text-muted">
               Used by the kitchen board to prioritise quick orders.
+            </p>
+          </div>
+
+          {/* SMART UPSELL */}
+          <div className="space-y-2 rounded-xl border border-border/60 bg-surface-muted p-3">
+            <label className="flex cursor-pointer items-center gap-2 text-sm font-medium text-text-primary">
+              <input
+                type="checkbox"
+                checked={!!formData.isRecommendedAddon}
+                disabled={isSaving}
+                onChange={(e) =>
+                  setFormData({
+                    ...formData,
+                    isRecommendedAddon: e.target.checked,
+                  })
+                }
+                className="h-4 w-4 rounded border-border text-primary"
+              />
+              Recommend in &quot;Complete Your Meal&quot;
+            </label>
+
+            <Input
+              value={formData.pairedCategory}
+              disabled={isSaving}
+              onChange={(e) =>
+                setFormData({ ...formData, pairedCategory: e.target.value })
+              }
+              placeholder="Pairing hint, e.g. Beverages (optional)"
+            />
+
+            <p className="text-[11px] text-text-muted">
+              Shown as a quick add-on in the customer&apos;s cart. If none are tagged, top
+              beverages, desserts and sides under ₹120 are suggested automatically.
             </p>
           </div>
 

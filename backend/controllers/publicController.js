@@ -7,6 +7,8 @@ import MenuItem from "../models/MenuItem.js";
 import Order from "../models/Order.js";
 import { emitOrderUpdated } from "../utils/orderEvents.js";
 import { isValidCoordinate } from "../utils/geo.js";
+import { getSubscriptionWindow } from "../utils/subscriptionWindow.js";
+import { getHappyHourInfo, applyHappyHourPrice } from "../utils/happyHour.js";
 
 // ==============================
 // GET PUBLIC MENU
@@ -35,7 +37,7 @@ export const getPublicMenu = async (req, res) => {
       _id: vendorId,
       isActive: true,
     }    ).select(
-      "restaurantName phone address logo subscriptionPlan isActive subscriptionStatus isOpen openingTime closingTime enableGeofencing latitude longitude geofenceRadiusMeters"
+      "restaurantName phone address logo subscriptionPlan isActive subscriptionStatus isOpen openingTime closingTime enableGeofencing latitude longitude geofenceRadiusMeters subscription subscriptionEndDate nextDueDate happyHour googleReviewUrl"
     );
 
     if (!vendor) {
@@ -68,13 +70,14 @@ export const getPublicMenu = async (req, res) => {
       .sort({ createdAt: 1 });
 
     // Get available menu items
+    // Sold-out dishes are still returned so the live QR menu can dim them with
+    // a "Sold Out" badge instead of silently dropping them.
     const menuItems = await MenuItem.find({
       vendorId,
       isActive: true,
-      isAvailable: true,
     })
       .select(
-        "categoryId name description price image foodType isAvailable"
+        "categoryId name description price image foodType isAvailable isRecommendedAddon pairedCategory prepTimeMinutes"
       )
       .sort({ createdAt: 1 });
 
@@ -82,6 +85,22 @@ export const getPublicMenu = async (req, res) => {
     // (a null coordinate must never become 0,0 and enable the geofence).
     const vendorLat = vendor.latitude == null ? NaN : Number(vendor.latitude);
     const vendorLng = vendor.longitude == null ? NaN : Number(vendor.longitude);
+
+    const subscriptionWindow = getSubscriptionWindow(vendor);
+    const happyHour = getHappyHourInfo(vendor.happyHour);
+
+    // Happy Hour is applied at read time so prices update automatically when
+    // the window opens/closes — no cron job needed.
+    const pricedMenuItems = menuItems.map((item) => {
+      const plain = typeof item.toObject === "function" ? item.toObject() : { ...item };
+      const originalPrice = Number(plain.price) || 0;
+      if (happyHour.active && happyHour.discountPercent > 0) {
+        plain.originalPrice = originalPrice;
+        plain.price = applyHappyHourPrice(originalPrice, happyHour);
+        plain.happyHourDiscountPercent = happyHour.discountPercent;
+      }
+      return plain;
+    });
 
     res.status(200).json({
       success: true,
@@ -101,6 +120,10 @@ export const getPublicMenu = async (req, res) => {
           !!vendor.enableGeofencing &&
           isValidCoordinate(vendorLat, vendorLng),
         geofenceRadiusMeters: Number(vendor.geofenceRadiusMeters) || 150,
+        // Expired subscriptions pause new QR orders until renewed
+        subscriptionExpired: subscriptionWindow.expired,
+        subscriptionPlanName: subscriptionWindow.planName,
+        happyHour,
       },
 
       table: {
@@ -110,7 +133,7 @@ export const getPublicMenu = async (req, res) => {
 
       categories,
 
-      menuItems,
+      menuItems: pricedMenuItems,
     });
   } catch (error) {
     console.error("Public Menu Error:", error);
@@ -140,7 +163,7 @@ export const getPublicOrder = async (req, res) => {
     }
 
     const vendor = await Vendor.findById(order.vendorId).select(
-      "restaurantName logo"
+      "restaurantName logo googleReviewUrl"
     );
 
     res.status(200).json({
@@ -170,13 +193,20 @@ export const getPublicOrder = async (req, res) => {
         paymentStatus: order.paymentStatus,
         orderStatus: order.orderStatus,
         customerNote: order.customerNote,
+        customerPhone: order.customerPhone || "",
+        customerName: order.customerName || "",
         autoAcceptAt: order.autoAcceptAt || null,
         autoAccepted: !!order.autoAccepted,
         createdAt: order.createdAt,
         updatedAt: order.updatedAt,
       },
       restaurant: vendor
-        ? { _id: vendor._id, name: vendor.restaurantName, logo: vendor.logo }
+        ? {
+            _id: vendor._id,
+            name: vendor.restaurantName,
+            logo: vendor.logo,
+            googleReviewUrl: vendor.googleReviewUrl || "",
+          }
         : null,
     });
   } catch (error) {

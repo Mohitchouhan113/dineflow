@@ -150,6 +150,19 @@ razorpayPaymentId: {
       trim: true,
     },
 
+    // Guest contact captured at checkout for the WhatsApp receipt + CRM
+    customerPhone: {
+      type: String,
+      default: "",
+      trim: true,
+    },
+
+    customerName: {
+      type: String,
+      default: "",
+      trim: true,
+    },
+
     // Anonymous per-browser id used for anti-spam rate-limiting
     deviceId: {
       type: String,

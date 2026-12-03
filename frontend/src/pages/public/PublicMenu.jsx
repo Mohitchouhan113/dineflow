@@ -27,8 +27,12 @@ import {
   Check,
   UtensilsCrossed,
   ArrowLeft,
+  Sparkles,
+  Users,
 } from "lucide-react";
 import VendorPreviewBar from "../../components/layout/VendorPreviewBar";
+import socket from "../../socket/socket";
+import api from "../../api/axios";
 
 import {
   getPublicMenu,
@@ -40,6 +44,8 @@ import {
 
 import { getFoodImage } from "../../utils/getFoodImage";
 import { getCurrentCoordinates, getDeviceId } from "../../utils/device";
+
+const cartLineKey = (itemId, guestId) => `${itemId}::${guestId || "guest"}`;
 
 export default function PublicMenu() {
   const { vendorId, tableId } = useParams();
@@ -79,7 +85,29 @@ export default function PublicMenu() {
   const [isCartOpen, setIsCartOpen] =
     useState(false);
 
+  // ==============================
+  // SHARED TABLE CART (multiplayer)
+  // ==============================
+  const guestIdRef = useRef(getDeviceId());
+  const menuItemsRef = useRef([]);
+  const cartLoadedRef = useRef(false);
+  const skipSyncRef = useRef(false);
+  const [sharedGuests, setSharedGuests] = useState([]);
+  const [guestName, setGuestName] = useState(() => {
+    try {
+      return localStorage.getItem(`df_guest_name_${vendorId}_${tableId}`) || "";
+    } catch {
+      return "";
+    }
+  });
+
+  const myGuestName = guestName.trim() || "Guest";
+
   const [customerNote, setCustomerNote] =
+    useState("");
+
+  // Optional WhatsApp number for the digital bill + CRM
+  const [customerPhone, setCustomerPhone] =
     useState("");
 
   const [paymentMethod, setPaymentMethod] =
@@ -247,34 +275,37 @@ export default function PublicMenu() {
   // ==============================
   const updateQuantity = (
     item,
-    delta
+    delta,
+    lineGuestId = guestIdRef.current,
+    lineGuestName = myGuestName
   ) => {
     setCart((prev) => {
-      const current =
-        prev[item._id]?.quantity ||
-        0;
+      const key = cartLineKey(item._id, lineGuestId);
+      const current = prev[key]?.quantity || 0;
+      const next = Math.max(0, current + delta);
 
-      const next = Math.max(
-        0,
-        current + delta
-      );
-
-      const newCart = {
-        ...prev,
-      };
+      const newCart = { ...prev };
 
       if (next === 0) {
-        delete newCart[item._id];
+        delete newCart[key];
       } else {
-        newCart[item._id] = {
+        newCart[key] = {
           item,
           quantity: next,
+          guestId: lineGuestId,
+          guestName: lineGuestName,
         };
       }
 
       return newCart;
     });
   };
+
+  // Total quantity across every guest at this table
+  const itemQty = (item) =>
+    Object.values(cart)
+      .filter((line) => String(line.item?._id) === String(item._id))
+      .reduce((sum, line) => sum + line.quantity, 0);
 
   // ==============================
   // CART TOTAL
@@ -297,6 +328,172 @@ export default function PublicMenu() {
         sum + quantity,
       0
     );
+
+  // ==============================
+  // LIVE SHARED CART SYNC
+  // ==============================
+  const applyServerCart = (payload) => {
+    if (!payload) return;
+    skipSyncRef.current = true;
+
+    const next = {};
+    (payload.items || []).forEach((line) => {
+      const menuItem =
+        menuItemsRef.current.find(
+          (m) => String(m._id) === String(line.menuItemId)
+        ) || {
+          _id: line.menuItemId,
+          name: line.name,
+          price: line.price,
+          isAvailable: true,
+        };
+
+      next[cartLineKey(line.menuItemId, line.guestId)] = {
+        item: menuItem,
+        quantity: line.quantity,
+        guestId: line.guestId,
+        guestName: line.guestName,
+      };
+    });
+
+    setCart(next);
+    setSharedGuests(payload.guests || []);
+  };
+
+  const pushCart = async (currentCart, overrideName) => {
+    if (!vendorId || !tableId) return;
+    const myId = guestIdRef.current;
+
+    const lines = Object.values(currentCart)
+      .filter((line) => line.guestId === myId)
+      .map((line) => ({
+        menuItemId: line.item._id,
+        quantity: line.quantity,
+      }));
+
+    try {
+      const res = await api.put(
+        `/api/public/tables/${vendorId}/${tableId}/cart`,
+        {
+          guestId: myId,
+          guestName: overrideName ?? myGuestName,
+          lines,
+        }
+      );
+      if (res.data?.cart) applyServerCart(res.data.cart);
+    } catch (err) {
+      console.error("Shared cart sync failed:", err?.message);
+    }
+  };
+
+  useEffect(() => {
+    menuItemsRef.current = menuItems;
+  }, [menuItems]);
+
+  // Join the table room + load the guests' cart once
+  useEffect(() => {
+    if (!vendorId || !tableId) return;
+    let cancelled = false;
+
+    const loadSharedCart = async () => {
+      try {
+        const res = await api.get(
+          `/api/public/tables/${vendorId}/${tableId}/cart`
+        );
+        if (!cancelled && res.data?.cart) applyServerCart(res.data.cart);
+      } catch (err) {
+        console.error("Shared cart load failed:", err?.message);
+      } finally {
+        if (!cancelled) cartLoadedRef.current = true;
+      }
+    };
+
+    loadSharedCart();
+
+    const joinRoom = () =>
+      socket.emit("join-table-cart", { vendorId, tableId });
+
+    if (socket.connected) joinRoom();
+    else socket.connect();
+
+    const onCartUpdated = (payload) => applyServerCart(payload);
+    const onCartCleared = () => {
+      skipSyncRef.current = true;
+      setCart({});
+      setSharedGuests([]);
+    };
+    const onMenuUpdated = (payload) => {
+      if (!payload?.menuItemId) return;
+      setMenuItems((prev) =>
+        prev.map((m) =>
+          String(m._id) === String(payload.menuItemId)
+            ? { ...m, isAvailable: payload.isAvailable }
+            : m
+        )
+      );
+    };
+
+    socket.on("connect", joinRoom);
+    socket.on("cart:updated", onCartUpdated);
+    socket.on("cart:cleared", onCartCleared);
+    socket.on("menu:updated", onMenuUpdated);
+
+    return () => {
+      cancelled = true;
+      socket.off("connect", joinRoom);
+      socket.off("cart:updated", onCartUpdated);
+      socket.off("cart:cleared", onCartCleared);
+      socket.off("menu:updated", onMenuUpdated);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [vendorId, tableId]);
+
+  // Debounced push of this guest's lines whenever the cart changes
+  useEffect(() => {
+    if (!cartLoadedRef.current) return;
+
+    if (skipSyncRef.current) {
+      skipSyncRef.current = false;
+      return;
+    }
+
+    const timer = setTimeout(() => pushCart(cart), 450);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cart]);
+
+  // ==============================
+  // SMART UPSELL — "Complete Your Meal"
+  // ==============================
+  const categoryName = (id) =>
+    categories.find((c) => String(c._id) === String(id))?.name || "";
+
+  const addonItems = (() => {
+    const inCart = new Set(
+      Object.values(cart).map((line) => String(line.item?._id))
+    );
+
+    const pool = menuItems.filter(
+      (m) =>
+        m.isAvailable !== false &&
+        !inCart.has(String(m._id)) &&
+        Number(m.price) < 120
+    );
+
+    const keyword =
+      /(drink|beverage|cold|soda|juice|shake|lassi|dessert|ice cream|gulab|raita|side|bread|naan|fries)/i;
+
+    const recommended = pool.filter((m) => m.isRecommendedAddon);
+    const fallback = pool.filter(
+      (m) =>
+        !m.isRecommendedAddon &&
+        (keyword.test(m.name || "") ||
+          keyword.test(m.pairedCategory || "") ||
+          keyword.test(categoryName(m.categoryId)))
+    );
+
+    return [...recommended, ...fallback].slice(0, 4);
+  })();
 
   // ==============================
   // CATEGORY SCROLL
@@ -432,6 +629,7 @@ export default function PublicMenu() {
                 : "online",
             customerNote:
               customerNote.trim(),
+            customerPhone: customerPhone.trim(),
             deviceId: getDeviceId(),
             ...locationPayload,
           });
@@ -748,8 +946,28 @@ export default function PublicMenu() {
           {/* Restaurant Closed Banner */}
           {restaurant?.isOpen === false && (
             <div className="mx-4 mb-4 p-4 rounded-xl bg-red-50 border border-red-200 text-center">
-              <p className="text-danger font-semibold text-sm">🍽️ Restaurant is currently closed</p>
-              <p className="text-danger text-xs mt-1">Ordering is temporarily unavailable. Please try again later.</p>
+              <p className="text-danger font-semibold text-sm">🔴 Restaurant is currently closed — not accepting orders right now</p>
+              <p className="text-danger text-xs mt-1">Please try again when the restaurant reopens.</p>
+            </div>
+          )}
+
+          {/* Subscription paused banner */}
+          {restaurant?.isOpen !== false && restaurant?.subscriptionExpired && (
+            <div className="mx-4 mb-4 p-4 rounded-xl bg-red-50 border border-red-200 text-center">
+              <p className="text-danger font-semibold text-sm">🔴 Online ordering is temporarily paused</p>
+              <p className="text-danger text-xs mt-1">The restaurant is renewing its subscription. Please try again later.</p>
+            </div>
+          )}
+
+          {/* HAPPY HOUR BANNER */}
+          {restaurant?.happyHour?.active && (
+            <div className="mx-4 mb-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-center">
+              <p className="text-sm font-bold text-amber-800">
+                ⏰ {restaurant.happyHour.title} — {restaurant.happyHour.discountPercent}% OFF
+              </p>
+              <p className="text-[11px] font-medium text-amber-700">
+                Live now on every dish · {restaurant.happyHour.startTime}–{restaurant.happyHour.endTime}
+              </p>
             </div>
           )}
 
@@ -955,13 +1173,7 @@ export default function PublicMenu() {
                         item,
                         index
                       ) => {
-                        const qty =
-                          cart[
-                            item
-                              ._id
-                          ]
-                            ?.quantity ||
-                          0;
+                        const qty = itemQty(item);
 
                         const isVeg =
                           item.foodType ===
@@ -986,7 +1198,9 @@ export default function PublicMenu() {
                                 index *
                                 0.04,
                             }}
-                            className="bg-white rounded-2xl p-4 shadow-sm border border-[#E8ECF4] flex gap-4"
+                            className={`bg-white rounded-2xl p-4 shadow-sm border border-[#E8ECF4] flex gap-4 ${
+                              item.isAvailable === false ? "opacity-60" : ""
+                            }`}
                           >
                             {/* CONTENT */}
                             <div className="flex-1 flex flex-col min-w-0">
@@ -1021,17 +1235,21 @@ export default function PublicMenu() {
                               </p>
 
                               <div className="mt-auto flex items-center justify-between gap-3">
-                                <span className="font-bold text-primary text-lg">
-                                  ₹
-                                  {
-                                    item.price
-                                  }
+                                <span className="flex items-baseline gap-2">
+                                  <span className="font-bold text-primary text-lg">
+                                    ₹{item.price}
+                                  </span>
+                                  {item.originalPrice ? (
+                                    <span className="text-xs font-medium text-[#9CA3AF] line-through">
+                                      ₹{item.originalPrice}
+                                    </span>
+                                  ) : null}
                                 </span>
 
                                 {item.isAvailable ===
                                 false ? (
-                                  <span className="text-xs font-medium bg-[#F7F8FA] text-[#6B7280] px-3 py-2 rounded-lg">
-                                    Unavailable
+                                  <span className="text-xs font-bold bg-red-50 text-danger px-3 py-2 rounded-lg">
+                                    Sold Out
                                   </span>
                                 ) : qty >
                                   0 ? (
@@ -1259,6 +1477,39 @@ export default function PublicMenu() {
 
               {/* CONTENT */}
               <div className="flex-1 overflow-y-auto p-6 space-y-6">
+                {/* GUEST IDENTITY — shared cart */}
+                <div className="rounded-xl border border-[#E8ECF4] bg-[#F7F8FA] p-3.5">
+                  <label className="flex items-center gap-1.5 text-[12px] font-bold text-[#374151]">
+                    <Users className="h-3.5 w-3.5 text-primary" />
+                    Your Name (optional)
+                  </label>
+                  <input
+                    type="text"
+                    value={guestName}
+                    onChange={(e) => {
+                      const next = e.target.value;
+                      setGuestName(next);
+                      try {
+                        localStorage.setItem(
+                          `df_guest_name_${vendorId}_${tableId}`,
+                          next
+                        );
+                      } catch {
+                        /* ignore */
+                      }
+                      pushCart(cart, next.trim() || "Guest");
+                    }}
+                    placeholder={`Guest (e.g. Rahul)`}
+                    className="mt-1.5 w-full rounded-lg border border-[#E8ECF4] bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
+                    maxLength={40}
+                  />
+                  <p className="mt-1.5 text-[11px] text-[#6B7280]">
+                    {sharedGuests.length > 1
+                      ? `Sharing this table with ${sharedGuests.join(", ")} — the cart is live for everyone.`
+                      : "Everyone scanning this table shares one live cart."}
+                  </p>
+                </div>
+
                 {Object.values(
                   cart
                 ).length ===
@@ -1281,11 +1532,11 @@ export default function PublicMenu() {
                         ({
                           item,
                           quantity,
+                          guestId: lineGuestId,
+                          guestName: lineGuestName,
                         }) => (
                           <div
-                            key={
-                              item._id
-                            }
+                            key={cartLineKey(item._id, lineGuestId)}
                             className="flex gap-4"
                           >
                             <div className="w-16 h-16 rounded-xl bg-[#F7F8FA] overflow-hidden shrink-0 flex items-center justify-center border border-[#E8ECF4]">
@@ -1301,10 +1552,11 @@ export default function PublicMenu() {
                             </div>
 
                             <div className="flex-1">
-                              <h4 className="font-bold text-[#111827] mb-1">
-                                {
-                                  item.name
-                                }
+                              <h4 className="flex flex-wrap items-center gap-1.5 font-bold text-[#111827] mb-1">
+                                {item.name}
+                                <span className="rounded-full bg-primary-soft px-1.5 py-0.5 text-[9.5px] font-bold uppercase tracking-wide text-primary">
+                                  {lineGuestName || "Guest"}
+                                </span>
                               </h4>
 
                               <div className="font-medium text-primary text-sm mb-2">
@@ -1320,7 +1572,9 @@ export default function PublicMenu() {
                                   onClick={() =>
                                     updateQuantity(
                                       item,
-                                      -1
+                                      -1,
+                                      lineGuestId,
+                                      lineGuestName
                                     )
                                   }
                                   className="w-7 h-7 rounded flex items-center justify-center bg-white text-[#374151] shadow-sm"
@@ -1339,7 +1593,9 @@ export default function PublicMenu() {
                                   onClick={() =>
                                     updateQuantity(
                                       item,
-                                      1
+                                      1,
+                                      lineGuestId,
+                                      lineGuestName
                                     )
                                   }
                                   className="w-7 h-7 rounded flex items-center justify-center bg-primary text-white shadow-sm"
@@ -1366,6 +1622,50 @@ export default function PublicMenu() {
                       )}
                     </div>
 
+                    {/* SMART UPSELL — COMPLETE YOUR MEAL */}
+                    {addonItems.length > 0 && (
+                      <div className="border-t border-[#E8ECF4] pt-5">
+                        <p className="mb-3 flex items-center gap-1.5 text-sm font-bold text-[#111827]">
+                          <Sparkles className="h-4 w-4 text-primary" />
+                          Complete Your Meal
+                        </p>
+
+                        <div className="flex gap-3 overflow-x-auto pb-1 no-scrollbar">
+                          {addonItems.map((addon) => (
+                            <div
+                              key={addon._id}
+                              className="w-[132px] shrink-0 rounded-xl border border-[#E8ECF4] bg-[#F7F8FA] p-2.5 text-center"
+                            >
+                              <div className="mx-auto mb-2 h-14 w-14 overflow-hidden rounded-lg bg-white">
+                                <img
+                                  src={getFoodImage(addon)}
+                                  alt={addon.name}
+                                  className="h-full w-full object-cover"
+                                  onError={(e) => {
+                                    e.currentTarget.onerror = null;
+                                    e.currentTarget.src = "/food-images/default-food.jpg";
+                                  }}
+                                />
+                              </div>
+                              <p className="truncate text-[12px] font-bold text-[#111827]">
+                                {addon.name}
+                              </p>
+                              <p className="mt-0.5 text-[11px] font-semibold text-primary">
+                                ₹{addon.price}
+                              </p>
+                              <button
+                                type="button"
+                                onClick={() => updateQuantity(addon, 1)}
+                                className="mt-2 w-full rounded-lg bg-white px-2 py-1.5 text-[11.5px] font-bold text-primary shadow-sm ring-1 ring-primary/15 transition-colors hover:bg-primary-soft"
+                              >
+                                + Add
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
                     {/* NOTE / PAYMENT */}
                     <div className="border-t border-[#E8ECF4] pt-6 space-y-5">
                       <div>
@@ -1390,6 +1690,24 @@ export default function PublicMenu() {
                           placeholder="E.g. Less spicy, extra sauce..."
                           className="w-full bg-[#F7F8FA] border border-[#E8ECF4] rounded-xl p-3 text-sm focus:outline-none focus:ring-2 focus:ring-primary/40 resize-none h-20"
                         />
+                      </div>
+
+                      <div>
+                        <label className="text-sm font-bold text-[#111827] mb-2 block">
+                          WhatsApp Number <span className="font-normal text-[#6B7280]">(for Digital Bill &amp; Offers)</span>
+                        </label>
+                        <input
+                          type="tel"
+                          inputMode="tel"
+                          autoComplete="tel"
+                          value={customerPhone}
+                          onChange={(e) => setCustomerPhone(e.target.value)}
+                          placeholder="+91 98765 43210"
+                          className="w-full bg-[#F7F8FA] border border-[#E8ECF4] rounded-xl py-3 px-4 text-sm focus:outline-none focus:ring-2 focus:ring-primary/40"
+                        />
+                        <p className="mt-1.5 text-[11px] text-[#6B7280]">
+                          Optional — we&apos;ll send your bill and offers here.
+                        </p>
                       </div>
 
                       <div>
@@ -1498,7 +1816,7 @@ export default function PublicMenu() {
                       handleCheckout
                     }
                     disabled={
-                      isCheckingOut || restaurant?.isOpen === false
+                      isCheckingOut || restaurant?.isOpen === false || !!restaurant?.subscriptionExpired
                     }
                     className="w-full bg-primary hover:bg-primary-hover disabled:opacity-70 text-white font-bold text-lg py-4 rounded-2xl flex justify-center items-center gap-2 shadow-lg shadow-primary/25 transition-all active:scale-[0.98]"
                   >

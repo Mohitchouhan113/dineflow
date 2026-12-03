@@ -45,6 +45,13 @@ import { authorizeRoles } from "../middleware/roleMiddleware.js";
 import { getVendorOrders, getActiveOrderForTable, updatePaymentStatus, updateOrderStatus, getDashboardSummary, getVendorAnalytics } from "../controllers/orderController.js";
 import { getVendorSettings, updateVendorSettings, getVendorPublicInfo, changePassword, getPaymentSettings, updatePaymentSettings } from "../controllers/settingsController.js";
 import { getBillingInfo, createSubscriptionOrder, verifySubscriptionPayment, getSubscriptionStatus, getSubscriptionUsage } from "../controllers/billingController.js";
+import {
+  getVendorSubscription,
+  activateVendorPlan,
+  getVendorBroadcasts,
+} from "../controllers/subscriptionController.js";
+import { getVendorCustomers } from "../controllers/customerController.js";
+import { getVendorFeedback } from "../controllers/feedbackController.js";
 import { enforcePlanLimit, checkRestricted } from "../middleware/subscriptionGuard.js";
 import { attachSubscriptionInfo, enforceAnalyticsRange } from "../middleware/subscriptionInfo.js";
 
@@ -158,6 +165,19 @@ router.post("/subscription/create-order", createSubscriptionOrder);
 router.post("/subscription/verify-payment", verifySubscriptionPayment);
 router.get("/subscription/status", getSubscriptionStatus);
 router.get("/subscription/usage", getSubscriptionUsage);
+
+// ==============================
+// PLAN CATALOGUE / RENEWAL / BROADCASTS
+// ==============================
+router.get("/subscription/plan", getVendorSubscription);
+router.get("/broadcasts", getVendorBroadcasts);
+
+// ==============================
+// CUSTOMER CRM + PRIVATE FEEDBACK
+// ==============================
+router.get("/customers", getVendorCustomers);
+router.get("/feedback", getVendorFeedback);
+router.post("/subscription/activate", activateVendorPlan);
 
 //table
 router.post("/tables", enforcePlanLimit("tables"), createTable);

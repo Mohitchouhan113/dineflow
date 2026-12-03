@@ -1,14 +1,17 @@
 import React from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { LayoutDashboard, Store, CreditCard, TrendingUp, LogOut, Shield, ChevronsLeft, ChevronsRight } from 'lucide-react';
+import { LayoutDashboard, Store, CreditCard, TrendingUp, LogOut, Shield, ChevronsLeft, ChevronsRight, Package, Megaphone } from 'lucide-react';
 import { cn } from '../../utils/cn';
 import socket from '../../socket/socket';
+import { clearAuth, readAuth } from '../../utils/authStorage';
 
 const navItems = [
   { icon: LayoutDashboard, label: 'Overview', path: '/admin/dashboard' },
   { icon: Store, label: 'Vendors', path: '/admin/vendors' },
   { icon: CreditCard, label: 'Payments', path: '/admin/payments' },
+  { icon: Package, label: 'Plans & Offers', path: '/admin/plans' },
+  { icon: Megaphone, label: 'Broadcasts', path: '/admin/broadcasts' },
   { icon: TrendingUp, label: 'Analytics', path: '/admin/analytics' },
 ];
 
@@ -16,14 +19,12 @@ export default function AdminSidebar({ isOpen, setIsOpen, collapsed = false, onT
   const navigate = useNavigate();
 
   const handleLogout = () => {
-    localStorage.removeItem('token');
-    localStorage.removeItem('user');
+    clearAuth();
     socket.disconnect();
     navigate('/login');
   };
 
-  let user = null;
-  try { user = JSON.parse(localStorage.getItem('user') || '{}'); } catch { user = {}; }
+  const user = readAuth('admin').user || {};
 
   return (
     <>

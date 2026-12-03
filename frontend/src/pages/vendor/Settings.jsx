@@ -9,6 +9,7 @@ import { Card, CardHeader, CardTitle, CardContent } from '../../components/ui/Ca
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
 import api from '../../api/axios';
+import { updateAuthUser } from '../../utils/authStorage';
 
 function Toast({ type, message, onClose }) {
   useEffect(() => {
@@ -144,6 +145,33 @@ export default function Settings() {
     setSettings(prev => ({ ...prev, [field]: value }));
   };
 
+  // Open / Closed flips immediately — no separate Save needed.
+  const handleToggleOpen = async (nextValue) => {
+    const previous = settings.isOpen;
+    updateField('isOpen', nextValue);
+
+    try {
+      const res = await api.put('/api/store/settings', { isOpen: nextValue });
+      if (res.data?.vendor) {
+        setSettings(prev => ({ ...prev, isOpen: res.data.vendor.isOpen }));
+      }
+      updateAuthUser({ vendorIsOpen: nextValue });
+      window.dispatchEvent(new Event('vendor-settings-updated'));
+      setToast({
+        type: 'success',
+        message: nextValue
+          ? 'Restaurant is now open and accepting orders'
+          : 'Restaurant is now closed — new QR orders are paused',
+      });
+    } catch (err) {
+      updateField('isOpen', previous);
+      setToast({
+        type: 'error',
+        message: err.response?.data?.message || 'Could not update the restaurant status',
+      });
+    }
+  };
+
   const handleSave = async () => {
     if (!settings.restaurantName?.trim()) {
       setToast({ type: 'error', message: 'Restaurant name is required' });
@@ -170,12 +198,12 @@ export default function Settings() {
       }
       setToast({ type: 'success', message: 'Settings saved successfully' });
 
-      // Sync to localStorage so sidebar/dashboard update immediately
-      const user = JSON.parse(localStorage.getItem('user') || '{}');
-      user.vendorRestaurantName = settings.restaurantName;
-      user.vendorCity = settings.city;
-      user.vendorIsOpen = settings.isOpen;
-      localStorage.setItem('user', JSON.stringify(user));
+      // Sync the scoped session so the sidebar/dashboard update immediately
+      updateAuthUser({
+        vendorRestaurantName: settings.restaurantName,
+        vendorCity: settings.city,
+        vendorIsOpen: settings.isOpen,
+      });
 
       // Dispatch custom event so other components can react
       window.dispatchEvent(new Event('vendor-settings-updated'));
@@ -284,6 +312,18 @@ export default function Settings() {
     );
   }
 
+  const happyHour = settings.happyHour || {
+    enabled: false,
+    title: 'Happy Hour',
+    discountPercent: 20,
+    startTime: '15:00',
+    endTime: '18:00',
+    daysOfWeek: [0, 1, 2, 3, 4, 5, 6],
+  };
+
+  const updateHappyHour = (patch) =>
+    updateField('happyHour', { ...happyHour, ...patch });
+
   return (
     <div className="space-y-6">
       {toast && <Toast {...toast} onClose={() => setToast(null)} />}
@@ -360,6 +400,21 @@ export default function Settings() {
                     placeholder="e.g. Indore"
                   />
                 </div>
+              </div>
+              <div className="space-y-1.5">
+                <label className="text-sm font-medium text-text-primary">
+                  Google Review Link
+                </label>
+                <Input
+                  type="url"
+                  value={settings.googleReviewUrl || ''}
+                  onChange={e => updateField('googleReviewUrl', e.target.value)}
+                  placeholder="https://g.page/r/.../review"
+                />
+                <p className="text-[11px] text-text-muted">
+                  Happy guests (4–5★) get a one-tap review snippet for this link. Unhappy guests send
+                  private feedback to you instead.
+                </p>
               </div>
               <div className="space-y-1.5">
                 <label className="text-sm font-medium text-text-primary">Address</label>
@@ -459,11 +514,26 @@ export default function Settings() {
           <Section icon={Clock} title="Business Settings">
             <div className="space-y-1">
               <Toggle
-                enabled={settings.isOpen}
-                onChange={v => updateField('isOpen', v)}
-                label={settings.isOpen ? 'Restaurant is Open' : 'Restaurant is Closed'}
-                description={settings.isOpen ? 'Your restaurant is accepting orders' : 'Orders are paused'}
+                enabled={!!settings.isOpen}
+                onChange={handleToggleOpen}
+                label="Restaurant Open / Accepting Orders"
+                description={
+                  settings.isOpen
+                    ? 'Live — customers can scan the QR menu and order'
+                    : 'Closed — new QR orders are paused until you reopen'
+                }
               />
+              <div className="border-t border-border/30 pt-4 space-y-1.5">
+                <label className="text-sm font-medium text-text-primary">Wi-Fi Password</label>
+                <Input
+                  value={settings.wifiPassword || ''}
+                  onChange={e => updateField('wifiPassword', e.target.value)}
+                  placeholder="Printed on your table standees"
+                />
+                <p className="text-[11px] text-text-muted">
+                  Shown on the printable table tent cards (optional).
+                </p>
+              </div>
               <div className="border-t border-border/30 pt-4 grid grid-cols-2 gap-4">
                 <div className="space-y-1.5">
                   <label className="text-sm font-medium text-text-primary">Opening Time</label>
@@ -544,6 +614,90 @@ export default function Settings() {
                   label="Auto-free table on online payment"
                   description="Release the table automatically once an online payment succeeds"
                 />
+              </div>
+            </div>
+          </Section>
+
+          {/* Happy Hour */}
+          <Section icon={Clock} title="Happy Hour Auto-Discount">
+            <div className="space-y-1">
+              <Toggle
+                enabled={!!happyHour.enabled}
+                onChange={(v) => updateHappyHour({ enabled: v })}
+                label="Enable Happy Hour"
+                description="Automatically discounts every dish on the QR menu during this window"
+              />
+
+              <div className="grid grid-cols-1 gap-4 border-t border-border/30 pt-4 sm:grid-cols-2">
+                <div className="space-y-1.5 sm:col-span-2">
+                  <label className="text-sm font-medium text-text-primary">Badge Title</label>
+                  <Input
+                    value={happyHour.title || ''}
+                    onChange={(e) => updateHappyHour({ title: e.target.value })}
+                    placeholder="Happy Hour 20% OFF"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <label className="text-sm font-medium text-text-primary">Discount (%)</label>
+                  <Input
+                    type="number"
+                    min="0"
+                    max="90"
+                    value={happyHour.discountPercent ?? 0}
+                    onChange={(e) =>
+                      updateHappyHour({ discountPercent: Number(e.target.value) || 0 })
+                    }
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <label className="text-sm font-medium text-text-primary">Window</label>
+                  <div className="flex items-center gap-2">
+                    <Input
+                      type="time"
+                      value={happyHour.startTime || '15:00'}
+                      onChange={(e) => updateHappyHour({ startTime: e.target.value })}
+                    />
+                    <span className="text-text-muted">–</span>
+                    <Input
+                      type="time"
+                      value={happyHour.endTime || '18:00'}
+                      onChange={(e) => updateHappyHour({ endTime: e.target.value })}
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <div className="space-y-1.5 pt-2">
+                <label className="text-sm font-medium text-text-primary">Days</label>
+                <div className="flex flex-wrap gap-1.5">
+                  {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((day, index) => {
+                    const active = (happyHour.daysOfWeek || []).includes(index);
+                    return (
+                      <button
+                        key={day}
+                        type="button"
+                        onClick={() => {
+                          const current = happyHour.daysOfWeek || [];
+                          updateHappyHour({
+                            daysOfWeek: active
+                              ? current.filter((d) => d !== index)
+                              : [...current, index].sort((a, b) => a - b),
+                          });
+                        }}
+                        className={`rounded-lg border px-2.5 py-1.5 text-[11.5px] font-bold transition-colors ${
+                          active
+                            ? 'border-primary bg-primary text-white'
+                            : 'border-border bg-surface text-text-secondary hover:border-primary/40'
+                        }`}
+                      >
+                        {day}
+                      </button>
+                    );
+                  })}
+                </div>
+                <p className="text-[11px] text-text-muted">
+                  Discount applies in IST and is charged on new orders automatically.
+                </p>
               </div>
             </div>
           </Section>

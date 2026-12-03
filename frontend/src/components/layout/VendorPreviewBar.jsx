@@ -4,16 +4,18 @@ import { useNavigate } from "react-router-dom";
 
 const VENDOR_ROLES = ["vendorAdmin", "superAdmin"];
 
+import { readAuth } from "../../utils/authStorage";
+
 function getSession() {
-  try {
-    const user = JSON.parse(localStorage.getItem("user") || "null");
-    const token = localStorage.getItem("token");
-    if (!token || !user) return null;
-    if (!VENDOR_ROLES.includes(user.role)) return null;
-    return user;
-  } catch {
-    return null;
+  // Customer routes have no path scope, so look in the vendor slot first and
+  // fall back to a signed-in super admin previewing a store.
+  const candidates = [readAuth("vendor"), readAuth("admin")];
+  for (const auth of candidates) {
+    if (!auth.token || !auth.user) continue;
+    if (!VENDOR_ROLES.includes(auth.user.role)) continue;
+    return auth.user;
   }
+  return null;
 }
 
 /**

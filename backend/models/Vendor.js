@@ -47,6 +47,29 @@ const vendorSchema = new mongoose.Schema(
       default: true,
     },
 
+    // Guest-experience suite
+    googleReviewUrl: {
+      type: String,
+      default: "",
+      trim: true,
+    },
+
+    wifiPassword: {
+      type: String,
+      default: "",
+      trim: true,
+    },
+
+    // Automatic time-window discount shown on the QR menu
+    happyHour: {
+      enabled: { type: Boolean, default: false },
+      title: { type: String, default: "Happy Hour", trim: true },
+      discountPercent: { type: Number, default: 0, min: 0, max: 90 },
+      startTime: { type: String, default: "15:00" },
+      endTime: { type: String, default: "18:00" },
+      daysOfWeek: { type: [Number], default: [0, 1, 2, 3, 4, 5, 6] },
+    },
+
     openingTime: {
       type: String,
       default: "09:00",
@@ -114,6 +137,24 @@ const vendorSchema = new mongoose.Schema(
     enableGeofencing: {
       type: Boolean,
       default: false,
+    },
+
+    // Plan-based subscription (Super Admin plans + vendor renewal)
+    subscription: {
+      planId: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: "SubscriptionPlan",
+        default: null,
+      },
+      planName: { type: String, default: "" },
+      status: {
+        type: String,
+        enum: ["trial", "active", "expired"],
+        default: "trial",
+      },
+      startDate: { type: Date, default: null },
+      expiresAt: { type: Date, default: null },
+      maxTables: { type: Number, default: null },
     },
 
     subscriptionPlan: {

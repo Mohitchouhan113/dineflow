@@ -41,3 +41,14 @@ export const getChefOrders = () => withRetry(() =>
 
 export const updateOrderStatus = (id, status) =>
   api.patch(`/api/chef/orders/${id}/status`, { status }, { timeout: 10000 });
+
+// Kitchen menu (1-tap Sold Out)
+export const getChefMenu = () =>
+  withRetry(() => api.get('/api/chef/menu', { timeout: 25000 }));
+
+export const updateChefMenuAvailability = (id, isAvailable) =>
+  api.patch(
+    `/api/chef/menu/${id}/availability`,
+    { isAvailable },
+    { timeout: 10000 }
+  );

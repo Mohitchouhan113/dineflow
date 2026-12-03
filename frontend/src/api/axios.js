@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { clearAuth, readAuth, scopeForPath } from '../utils/authStorage';
 
 // In dev, stay on the Vite origin so vite.config.js proxies /api to the
 // backend (avoids CORS and keeps 127.0.0.1 / localhost interchangeable).
@@ -11,10 +12,10 @@ const api = axios.create({
   baseURL: API_BASE_URL,
 });
 
-// Add a request interceptor to attach the JWT token
+// Attach the JWT of the console this tab belongs to (admin / vendor / chef).
 api.interceptors.request.use(
   (config) => {
-    const token = localStorage.getItem('token');
+    const { token } = readAuth();
     if (token) {
       config.headers.Authorization = `Bearer ${token}`;
     }
@@ -30,8 +31,11 @@ api.interceptors.response.use(
   (error) => {
     if (error.response) {
       if (error.response.status === 401) {
-        localStorage.removeItem('token');
-        window.location.href = '/login';
+        // Expire only this tab's console — never the other role sessions.
+        clearAuth(scopeForPath());
+        if (!window.location.pathname.startsWith('/login')) {
+          window.location.href = '/login';
+        }
       } else if (error.response.status === 403) {
         console.error('Access denied. You do not have permission for this action.');
       }

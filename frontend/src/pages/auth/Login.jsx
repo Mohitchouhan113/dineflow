@@ -15,6 +15,7 @@ import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
 import { showToast } from '../../components/ui/Toast';
 import api from '../../api/axios';
+import { saveAuth, scopeForRole } from '../../utils/authStorage';
 
 /* ---------------------------------------------
    Decorative dot-grid accent (soft indigo)
@@ -204,9 +205,14 @@ export default function Login() {
     setShowPassword(false);
   };
 
+  // Each role gets its own localStorage slot, so logging in as a Chef here
+  // cannot overwrite an open Super Admin or Vendor session in another tab.
   const persistSession = (data) => {
-    localStorage.setItem('token', data.token);
-    localStorage.setItem('user', JSON.stringify(data.user || {}));
+    const role = data?.user?.role;
+    if (!scopeForRole(role)) {
+      throw new Error(`Unsupported account role: ${role || 'unknown'}`);
+    }
+    saveAuth(role, data.token, data.user || {});
   };
 
   const redirectForRole = (role) => {
